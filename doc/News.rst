@@ -33,6 +33,8 @@ Version 0.4.0 (2026)
    * ``vhdl:entity`` and ``vhdl:package`` show the mode view indication of a port or parameter as it's declared, e.g.
      ``view Source of T_STREAM``, or ``view (Source) of T_STREAMS`` for an array. ``vhdl:symbol`` writes the name of an
      array's mode view in parentheses.
+   * New directives ``vhdl:dependencies``, ``vhdl:compile-order`` and ``vhdl:hierarchy``: a design's dependency,
+     compile-order and hierarchy graph - or a portion of it -, as SVG in HTML and TikZ in LaTeX, or as PNG image.
 
    .. rubric:: Bug Fixes
 
@@ -47,6 +49,7 @@ Version 0.4.0 (2026)
    * The documentation is built with pyTooling.Sphinx 1.2: the dependency tables read the license overrides shared by
      every repository (:gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`); they state every package
      :file:`doc/Dependency.PackageOverrides.yaml` named, so the file is removed.
+   * The StopWatch example's graphs, drawn by the new graph directives.
 
 
 Version 0.3.0 (2026)
