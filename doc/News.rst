@@ -15,6 +15,8 @@ Version 0.4.0 (2026)
 
    * The published documentation shows the StopWatch example: the documentation job installs pyGHDL from PyPI,
      which reads it.
+   * The documentation reads the StopWatch example with the release pyGHDL 6.1.0 (``pyGHDL ~= 6.1.0`` in
+     :file:`doc/requirements.txt`) instead of a nightly build.
 
 
 Version 0.3.0 (2026)
