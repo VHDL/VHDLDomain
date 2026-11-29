@@ -3,8 +3,8 @@
 # The extension the documentation uses: pyTooling.Sphinx with its domain 'report'
 pyTooling.Sphinx[reports] ~= 1.1
 
-# Frontend reading the StopWatch example (wheels for Linux and Windows only; a nightly build until a release)
-pyGHDL >= 6.0.0.202611241725.dev0 ; sys_platform == "linux" or sys_platform == "win32"
+# Frontend reading the StopWatch example (wheels for Linux and Windows only)
+pyGHDL ~= 6.1.0 ; sys_platform == "linux" or sys_platform == "win32"
 
 # Renderer of the interface symbols' PNG images
 matplotlib >= 3.11.2
