@@ -1,7 +1,7 @@
 -r ../../requirements.txt
 
 # Coverage collection
-Coverage ~= 7.17
+Coverage ~= 7.18
 
 # Markdown documentation comments (extra 'markdown')
 markdown-it-py ~= 4.3
