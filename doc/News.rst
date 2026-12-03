@@ -6,17 +6,30 @@ News
 See :gh:`VHDLDomain Release Pages <VHDL/VHDLDomain/releases>` for detail release notes on every release.
 
 
+Version 0.4.0 (2026)
+********************
+
+.. topic:: :gh:`v0.4.0 - unreleased <VHDL/VHDLDomain/releases/v0.4.0>`
+
+   .. rubric:: Documentation
+
+   * The published documentation shows the StopWatch example: the documentation job installs pyGHDL from PyPI,
+     which reads it.
+   * The documentation reads the StopWatch example with the release pyGHDL 6.1.0 (``pyGHDL ~= 6.1.0`` in
+     :file:`doc/requirements.txt`) instead of a nightly build.
+
+
 Version 0.3.0 (2026)
 ********************
 
-.. topic:: :gh:`v0.3.1 - 22.11.2026 <VHDL/VHDLDomain/releases/v0.3.1>`
+.. topic:: :gh:`v0.3.1 - 03.12.2026 <VHDL/VHDLDomain/releases/v0.3.1>`
 
    .. rubric:: Documentation
 
    * News: the release date of v0.3.0.
 
 
-.. topic:: :gh:`v0.3.0 - 22.11.2026 <VHDL/VHDLDomain/releases/v0.3.0>`
+.. topic:: :gh:`v0.3.0 - not released, included in v0.3.1 <VHDL/VHDLDomain/releases/v0.3.1>`
 
    .. rubric:: Changes
 
