@@ -29,7 +29,7 @@ Version 0.3.0 (2026)
    * News: the release date of v0.3.0.
 
 
-.. topic:: :gh:`v0.3.0 - 22.11.2026 <VHDL/VHDLDomain/releases/v0.3.0>`
+.. topic:: :gh:`v0.3.0 - not released, included in v0.3.1 <VHDL/VHDLDomain/releases/v0.3.1>`
 
    .. rubric:: Changes
 
