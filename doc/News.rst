@@ -22,7 +22,7 @@ Version 0.4.0 (2026)
 Version 0.3.0 (2026)
 ********************
 
-.. topic:: :gh:`v0.3.1 - 22.11.2026 <VHDL/VHDLDomain/releases/v0.3.1>`
+.. topic:: :gh:`v0.3.1 - 03.12.2026 <VHDL/VHDLDomain/releases/v0.3.1>`
 
    .. rubric:: Documentation
 
