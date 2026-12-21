@@ -4,7 +4,7 @@
 Coverage ~= 7.18
 
 # Markdown documentation comments (extra 'markdown')
-markdown-it-py ~= 4.3
+markdown-it-py ~= 4.4
 mdit-py-plugins ~= 0.7
 
 # Test Runner
