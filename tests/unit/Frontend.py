@@ -78,6 +78,7 @@ class Parse(Testcase):
 		self.assertEqual({}, configuration.Libraries)
 		self.assertIsNone(configuration.Pages)
 		self.assertIs(VHDLVersion.VHDL2008, configuration.Version)
+		self.assertEqual({}, configuration.UnitOptions)
 
 	def test_Version(self) -> None:
 		for version, expected in (
@@ -97,6 +98,39 @@ class Parse(Testcase):
 		configuration = DesignConfiguration.Parse("StopWatch", {"pages": "/designs/StopWatch/"}, Path("/doc"))
 
 		self.assertEqual("designs/StopWatch", configuration.Pages)
+
+	def test_UnitOptions(self) -> None:
+		"""``True`` is an option without value."""
+		configuration = DesignConfiguration.Parse(
+			"StopWatch",
+			{"pages": "designs", "library": {"entity": {"symbol": "show"}, "package": {"no-undoc-members": True}}},
+			Path("/doc")
+		)
+
+		self.assertEqual({"entity": {"symbol": "show"}, "package": {"no-undoc-members": None}}, configuration.UnitOptions)
+
+	def test_UnitOptions_Errors(self) -> None:
+		invalidValue =  "Option ':symbol:' of 'vhdl:entity': 'left' is not a valid SymbolDisplay."
+		invalidOption = "'vhdl:context' has no option ':symbol:', options: no-index, doc-syntax."
+		for library, message in (
+			([],                              ": Value is not a mapping."),
+			({"port": {}},                    ": Unknown key 'port'."),
+			({"entity": "show"},              "['entity']: Value is not a mapping."),
+			({"entity": {"symbol": 1}},       "['entity']['symbol']: Value is neither a string nor True."),
+			({"entity": {"symbol": "left"}},  f"['entity']: {invalidValue}"),
+			({"context": {"symbol": "show"}}, f"['context']: {invalidOption}"),
+		):
+			with self.subTest(library=library):
+				with self.assertRaises(DesignConfigurationError) as context:
+					DesignConfiguration.Parse("D", {"pages": "designs", "library": library}, Path("/doc"))
+
+				self.assertEqual(f"vhdl_designs['D'].library{message}", str(context.exception))
+
+	def test_UnitOptions_NoPages(self) -> None:
+		with self.assertRaises(DesignConfigurationError) as context:
+			DesignConfiguration.Parse("D", {"library": {"entity": {"symbol": "show"}}}, Path("/doc"))
+
+		self.assertEqual("vhdl_designs['D'].library: Design has no generated pages.", str(context.exception))
 
 	def test_Errors(self) -> None:
 		for name, value, message in (
@@ -139,6 +173,10 @@ class Constructor(Testcase):
 			with self.subTest(name=name, directory=directory, libraries=libraries, pages=pages):
 				with self.assertRaises(exception):
 					DesignConfiguration(name, directory, libraries, pages)
+
+	def test_UnitOptions(self) -> None:
+		with self.assertRaises(TypeError):
+			DesignConfiguration("D", Path("."), {}, unitOptions=["entity"])
 
 	def test_Version(self) -> None:
 		for version, exception in (

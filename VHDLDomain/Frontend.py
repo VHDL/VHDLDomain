@@ -49,7 +49,8 @@ its libraries with their source files:
 The directory is relative to the Sphinx source directory; a file is relative to the directory and may be a glob
 pattern. With the key ``pages`` - a document name, e.g. ``"StopWatch"`` -, the design gets a generated page per library
 and design unit below that document name (see :mod:`VHDLDomain.Pages`). The key ``version`` - ``"2008"`` (default) or
-``"2019"`` - is the VHDL version of the files. The frontend - pyGHDL.dom, the only one keeping
+``"2019"`` - is the VHDL version of the files. The key ``library`` holds options for the directives of the generated
+pages, by kind of design unit, e.g. ``{"entity": {"symbol": "show"}}``. The frontend - pyGHDL.dom, the only one keeping
 the comments a documentation is extracted from - parses the files into a :class:`pyVHDLModel.Design` and analyzes it.
 """
 from __future__            import annotations
@@ -65,6 +66,9 @@ from pyTooling.Exceptions  import MissingDependencyError
 from pyTooling.MetaClasses import ExtendedType
 
 from pyVHDLModel           import Design, VHDLVersion
+
+from VHDLDomain.Options    import convertOptions
+from VHDLDomain.Pages      import UNIT_KINDS
 
 
 @export
@@ -98,19 +102,21 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 
 	_VERSIONS: ClassVar[tuple[VHDLVersion, ...]] = (VHDLVersion.VHDL2008, VHDLVersion.VHDL2019)  #: The VHDL versions supported by the frontend.
 
-	_name:      str                    #: Name of the design, the key in ``vhdl_designs``.
-	_directory: Path                   #: Directory of the source files.
-	_libraries: dict[str, list[Path]]  #: Source files, by library name, in declaration order.
-	_pages:     Nullable[str]          #: Document name the design's pages are generated below, or ``None`` for none.
-	_version:   VHDLVersion            #: VHDL version of the source files.
+	_name:        str                                  #: Name of the design, the key in ``vhdl_designs``.
+	_directory:   Path                                 #: Directory of the source files.
+	_libraries:   dict[str, list[Path]]                #: Source files, by library name, in declaration order.
+	_pages:       Nullable[str]                        #: Document name the design's pages are generated below, or ``None`` for none.
+	_version:     VHDLVersion                          #: VHDL version of the source files.
+	_unitOptions: dict[str, dict[str, Nullable[str]]]  #: Options of the directives on the generated pages, by kind of design unit.
 
 	def __init__(
 		self,
-		name:      str,
-		directory: Path,
-		libraries: Mapping[str, list[Path]],
-		pages:     Nullable[str] = None,
-		version:   VHDLVersion =   VHDLVersion.VHDL2008
+		name:        str,
+		directory:   Path,
+		libraries:   Mapping[str, list[Path]],
+		pages:       Nullable[str] = None,
+		version:     VHDLVersion =   VHDLVersion.VHDL2008,
+		unitOptions: Nullable[Mapping[str, Mapping[str, Nullable[str]]]] = None
 	) -> None:
 		"""
 		Initializes a design's configuration.
@@ -120,6 +126,9 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 		:param libraries:   Source files, by library name.
 		:param pages:       Optional, document name the design's pages are generated below. Default: ``None``, no pages.
 		:param version:     Optional, VHDL version of the source files. Default: VHDL-2008.
+		:param unitOptions: Optional, options of the directives on the generated pages: per kind of design unit, e.g.
+		                    ``entity``, the options' values as text, ``None`` for an option without value. Default:
+		                    ``None``, no options.
 		:raises ValueError: If parameter 'name' is ``None`` or empty.
 		:raises TypeError:  If parameter 'name' is not of type :class:`str`.
 		:raises ValueError: If parameter 'directory' is ``None``.
@@ -130,6 +139,7 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 		:raises ValueError: If parameter 'version' is ``None``.
 		:raises TypeError:  If parameter 'version' is not of type :class:`~pyVHDLModel.VHDLVersion`.
 		:raises ValueError: If parameter 'version' is neither VHDL-2008 nor VHDL-2019.
+		:raises TypeError:  If parameter 'unitOptions' is not a mapping.
 		"""
 		if name is None:
 			raise ValueError("Parameter 'name' is None.")
@@ -171,11 +181,19 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Supported versions: {', '.join(supported.name for supported in self._VERSIONS)}")
 			raise ex
 
-		self._name =      name
-		self._directory = directory
-		self._libraries = {libraryName: list(files) for libraryName, files in libraries.items()}
-		self._pages =     pages
-		self._version =   version
+		if unitOptions is not None and not isinstance(unitOptions, Mapping):
+			ex = TypeError("Parameter 'unitOptions' is not a mapping.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(unitOptions)}'.")
+			raise ex
+
+		self._name =        name
+		self._directory =   directory
+		self._libraries =   {libraryName: list(files) for libraryName, files in libraries.items()}
+		self._pages =       pages
+		self._version =     version
+		self._unitOptions = {}
+		if unitOptions is not None:
+			self._unitOptions.update((kind, dict(options)) for kind, options in unitOptions.items())
 
 	@classmethod
 	def Parse(cls, name: Any, value: Any, sourceDirectory: Path) -> DesignConfiguration:
@@ -183,15 +201,15 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 		Read a design's entry of ``vhdl_designs``.
 
 		:param name:                      The entry's key, the design's name.
-		:param value:                     The entry's value, a mapping with the keys ``directory``, ``libraries``, ``pages``
-		                                  and ``version``.
+		:param value:                     The entry's value, a mapping with the keys ``directory``, ``libraries``,
+		                                  ``pages``, ``version`` and ``library``.
 		:param sourceDirectory:           The Sphinx source directory, which ``directory`` is relative to.
 		:returns:                         The design's configuration.
 		:raises DesignConfigurationError: If the key isn't a string.
 		:raises DesignConfigurationError: If the key is empty.
 		:raises DesignConfigurationError: If the value isn't a mapping.
-		:raises DesignConfigurationError: If the value has a key other than ``directory``, ``libraries``, ``pages`` and
-		                                  ``version``.
+		:raises DesignConfigurationError: If the value has a key other than ``directory``, ``libraries``, ``pages``,
+		                                  ``version`` and ``library``.
 		:raises DesignConfigurationError: If ``directory`` isn't a string or a path.
 		:raises DesignConfigurationError: If ``libraries`` isn't a mapping.
 		:raises DesignConfigurationError: If a library name isn't a string, or is empty.
@@ -201,6 +219,12 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 		                                  Use a name like 'designs/StopWatch', separated by '/', without '.' or '..'.
 		:raises DesignConfigurationError: If ``version`` isn't a string or an integer.
 		:raises DesignConfigurationError: If ``version`` isn't a VHDL version supported by the frontend.
+		:raises DesignConfigurationError: If ``library`` is given without ``pages``.
+		:raises DesignConfigurationError: If ``library`` or a kind of design unit in it isn't a mapping.
+		:raises DesignConfigurationError: If ``library`` has a key other than ``context``, ``entity``, ``package`` and
+		                                  ``configuration``.
+		:raises DesignConfigurationError: If an option's value is neither a string nor ``True``.
+		:raises DesignConfigurationError: If an option isn't valid for the directive.
 		"""
 		if not isinstance(name, str):
 			ex = DesignConfigurationError("vhdl_designs: Design name is not a string.")
@@ -214,10 +238,10 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(value)}'.")
 			raise ex
 
-		if len(unknownKeys := set(value) - {"directory", "libraries", "pages", "version"}) > 0:
+		if len(unknownKeys := set(value) - {"directory", "libraries", "pages", "version", "library"}) > 0:
 			keys = ", ".join(sorted(map(repr, unknownKeys)))
 			ex = DesignConfigurationError(f"vhdl_designs['{name}']: Unknown key(s) {keys}.")
-			ex.add_note("Allowed keys: 'directory', 'libraries', 'pages', 'version'")
+			ex.add_note("Allowed keys: 'directory', 'libraries', 'pages', 'version', 'library'")
 			raise ex
 
 		directory = value.get("directory", ".")
@@ -286,7 +310,63 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Supported versions: {', '.join(repr(str(supported.value)) for supported in cls._VERSIONS)}")
 			raise ex
 
-		return cls(name, (sourceDirectory / directory).resolve(), files, pages, vhdlVersion)
+		unitOptions = cls._ParseUnitOptions(name, value["library"], pages) if "library" in value else None
+
+		return cls(name, (sourceDirectory / directory).resolve(), files, pages, vhdlVersion, unitOptions)
+
+	@classmethod
+	def _ParseUnitOptions(cls, name: str, value: Any, pages: Nullable[str]) -> dict[str, dict[str, Nullable[str]]]:
+		"""
+		Read key ``library`` of a design's entry: the options of the directives on the generated pages.
+
+		:param name:                      The design's name.
+		:param value:                     The key's value, a mapping of a kind of design unit to its directive's options.
+		:param pages:                     The document name the design's pages are generated below, or ``None`` for none.
+		:returns:                         Per kind of design unit, the options' values as text, ``None`` for an option
+		                                  without value.
+		:raises DesignConfigurationError: If the design has no generated pages.
+		:raises DesignConfigurationError: If the value or a kind's options aren't a mapping.
+		:raises DesignConfigurationError: If a kind isn't ``context``, ``entity``, ``package`` or ``configuration``.
+		:raises DesignConfigurationError: If an option's value is neither a string nor ``True``.
+		:raises DesignConfigurationError: If an option isn't valid for the directive.
+		"""
+		location = f"vhdl_designs['{name}'].library"
+		if pages is None:
+			ex = DesignConfigurationError(f"{location}: Design has no generated pages.")
+			ex.add_note("Key 'library' sets the options of the generated pages, which need key 'pages'.")
+			raise ex
+		elif not isinstance(value, Mapping):
+			ex = DesignConfigurationError(f"{location}: Value is not a mapping.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(value)}'.")
+			raise ex
+
+		kinds =  [directiveName for _, _, directiveName in UNIT_KINDS]
+		result: dict[str, dict[str, Nullable[str]]] = {}
+		for kind, options in value.items():
+			if kind not in kinds:
+				ex = DesignConfigurationError(f"{location}: Unknown key {kind!r}.")
+				ex.add_note(f"Allowed keys: {', '.join(map(repr, kinds))}")
+				raise ex
+			elif not isinstance(options, Mapping):
+				ex = DesignConfigurationError(f"{location}['{kind}']: Value is not a mapping.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(options)}'.")
+				raise ex
+
+			result[kind] = unitOptions = {}
+			for optionName, optionValue in options.items():
+				if optionValue is not True and not isinstance(optionValue, str):
+					ex = DesignConfigurationError(f"{location}['{kind}']['{optionName}']: Value is neither a string nor True.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(optionValue)}'.")
+					raise ex
+
+				unitOptions[optionName] = None if optionValue is True else optionValue
+
+			try:
+				convertOptions(kind, unitOptions)
+			except ValueError as cause:
+				raise DesignConfigurationError(f"{location}['{kind}']: {cause}") from cause
+
+		return result
 
 	@readonly
 	def Name(self) -> str:
@@ -323,6 +403,16 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 		:returns: The VHDL version.
 		"""
 		return self._version
+
+	@readonly
+	def UnitOptions(self) -> dict[str, dict[str, Nullable[str]]]:
+		"""
+		Read-only property to access the options of the directives on the generated pages (:attr:`_unitOptions`).
+
+		:returns: Dictionary of the options' values as text - ``None`` for an option without value -, indexed by the kind of
+		          design unit and the option's name.
+		"""
+		return self._unitOptions
 
 	@readonly
 	def Libraries(self) -> dict[str, list[Path]]:

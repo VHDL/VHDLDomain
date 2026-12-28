@@ -84,7 +84,7 @@ __license__ =   "Apache License, Version 2.0"
 __version__ =   "0.4.0"
 
 from pathlib                     import Path
-from typing                      import Any, ClassVar, Iterable, Iterator, Optional as Nullable
+from typing                      import Any, ClassVar, Iterable, Iterator, Mapping, Optional as Nullable
 
 from docutils                    import nodes
 from docutils.nodes              import Element, Node
@@ -361,7 +361,14 @@ class VHDLDomain(Domain):
 		"""
 		return self._designs
 
-	def AddDesign(self, name: str, design: Design, pages: Nullable[str] = None, source: Nullable[Path] = None) -> None:
+	def AddDesign(
+		self,
+		name:        str,
+		design:      Design,
+		pages:       Nullable[str] = None,
+		source:      Nullable[Path] = None,
+		unitOptions: Nullable[Mapping[str, Mapping[str, Nullable[str]]]] = None
+	) -> None:
 		"""
 		Add a design, which the directives can describe, and generate its pages.
 
@@ -374,6 +381,9 @@ class VHDLDomain(Domain):
 		                             no pages.
 		:param source:               Optional, the file or directory Sphinx regards as the pages' source. Default:
 		                             ``None``, the Sphinx source directory.
+		:param unitOptions:          Optional, options for the directives of the generated pages: per kind of design unit,
+		                             e.g. ``entity``, the options' values as text, ``None`` for an option without value.
+		                             Default: ``None``, no options.
 		:raises ValueError:          If parameter 'name' is ``None`` or empty.
 		:raises TypeError:           If parameter 'name' is not of type :class:`str`.
 		:raises ValueError:          If parameter 'design' is ``None``.
@@ -402,7 +412,7 @@ class VHDLDomain(Domain):
 		self._designs[normalizedName] = design
 		if pages is not None:
 			source = Path(self.env.srcdir) if source is None else source
-			DesignPages.AddPages(self.env, name, design, pages, source)
+			DesignPages.AddPages(self.env, name, design, pages, source, unitOptions)
 
 	def GetDesign(self, name: str) -> Nullable[Design]:
 		"""
@@ -746,7 +756,9 @@ def readDesigns(sphinx: Sphinx) -> None:
 		try:
 			configuration = DesignConfiguration.Parse(name, value, Path(sphinx.srcdir))
 			design =        configuration.Load()
-			domain.AddDesign(configuration.Name, design, configuration.Pages, configuration.Directory)
+			domain.AddDesign(
+				configuration.Name, design, configuration.Pages, configuration.Directory, configuration.UnitOptions
+			)
 		except (VHDLDomainException, MissingDependencyError) as ex:
 			notes = "".join(f"\n  {note}" for note in getattr(ex, "__notes__", []))
 			_logger.error(f"Design '{name}' not read: {ex}{notes}", type=VHDLDomain.name, subtype="design")

@@ -24,6 +24,10 @@ Version 0.4.0 (2026)
      entry.
    * ``vhdl:entity`` draws the entity's interface symbol with the new option ``:symbol: show``; the new configuration
      value ``vhdl_symbol`` sets it for every entity.
+   * ``vhdl:library`` describes its design units with the new options ``:context:``, ``:entity:``, ``:package:`` and
+     ``:configuration:``, and ``vhdl:design`` its libraries with ``:library:``. Their values are the options of the
+     directives describing the units. The new key ``library`` of a design in ``vhdl_designs`` sets them for generated
+     pages.
    * A design with a source file, which can't be read, is logged as an error naming the file and GHDL's messages. It
      ended the build with an exception.
    * ``vhdl:entity`` and ``vhdl:package`` show the mode view indication of a port or parameter as it's declared, e.g.
