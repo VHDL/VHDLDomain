@@ -29,7 +29,8 @@
 # ==================================================================================================================== #
 #
 """
-The indices of the domain ``vhdl``: entities, packages, subprograms and types, as described by the directives.
+The indices of the domain ``vhdl``: entities, packages, subprograms, types and mode views, as described by the
+directives.
 
 An index lists the described objects - not every object of the designs -, grouped by the first letter of their name,
 each linking to its description. An entry's extra information names where the object is: the library for a design
@@ -156,3 +157,16 @@ class TypeIndex(VHDLIndex):
 	shortname = "Types"       #: Short title of the index, as a link names it.
 
 	_OBJECT_TYPES: ClassVar[tuple[str, ...]] = ("type", "subtype")  #: The object types the index lists.
+
+
+@export
+class ModeViewIndex(VHDLIndex):
+	"""
+	The index of the described mode views: ``:ref:`vhdl-views```.
+	"""
+
+	name =      "views"            #: Name of the index, the label ``vhdl-views``.
+	localname = "Mode View Index"  #: Title of the index.
+	shortname = "Mode Views"       #: Short title of the index, as a link names it.
+
+	_OBJECT_TYPES: ClassVar[tuple[str, ...]] = ("view", )  #: The object types the index lists.

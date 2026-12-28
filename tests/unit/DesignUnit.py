@@ -35,9 +35,11 @@ Unit tests for the design-unit directives of the Sphinx domain ``vhdl``: ``vhdl:
 from textwrap          import dedent
 from typing            import Any, ClassVar, Optional as Nullable
 
+from sphinx.domains    import IndexEntry
 from sphinx.errors     import ConfigError
 
 from VHDLDomain        import VHDLDomain
+from VHDLDomain.Index  import ModeViewIndex
 
 from tests.unit.Domain import Project
 
@@ -942,6 +944,26 @@ class ModeViewDeclarations(DesignUnitProject):
 		self.assertIn(
 			'<strong>A</strong> : <em>view <a class="reference internal" href="#vhdl-view-demo.lib_a.busses.source"',
 			self._html("page")
+		)
+
+	def test_Index(self) -> None:
+		"""The mode views are listed in an index of their own."""
+		domain = self._page(".. vhdl:package:: Busses\n\n:ref:`vhdl-views`\n")
+
+		self.assertEqual([], self._warningLines())
+		self.assertIn('<a class="reference internal" href="vhdl-views.html"', self._html("page"))
+		self.assertIn("Mode View Index", self._html("vhdl-views"))
+
+		content, collapse = ModeViewIndex(domain).generate()
+
+		self.assertFalse(collapse)
+		anchor = "vhdl-view-demo.lib_a.busses"
+		self.assertEqual(
+			[
+				("M", [IndexEntry("Master", 0, "page", f"{anchor}.master", "view in lib_A.Busses", "", "")]),
+				("S", [IndexEntry("Source", 0, "page", f"{anchor}.source", "view in lib_A.Busses", "", "")]),
+			],
+			content
 		)
 
 

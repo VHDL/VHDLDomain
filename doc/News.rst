@@ -14,8 +14,9 @@ Version 0.4.0 (2026)
    .. rubric:: Changes
 
    * pyVHDLModel 0.48 is required.
-   * ``vhdl:package`` describes mode view declarations (VHDL-2019) with their elements; new role ``:vhdl:view:``. The
-     mode view of a port, a parameter or an element of a mode view refers to the description.
+   * ``vhdl:package`` describes mode view declarations (VHDL-2019) with their elements; new role ``:vhdl:view:`` and
+     new index ``vhdl-views``. The mode view of a port, a parameter or an element of a mode view refers to the
+     description.
    * New key ``version`` of a design in ``vhdl_designs``: the VHDL version of its source files, ``"2008"`` (default) or
      ``"2019"``.
    * A design with a source file, which can't be read, is logged as an error naming the file and GHDL's messages. It
