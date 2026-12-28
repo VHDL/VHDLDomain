@@ -47,8 +47,8 @@ design, a library or a design unit from the model, and a role refers to what a d
 .. rubric:: What it registers
 
 * Directives: ``vhdl:design``, ``vhdl:library``, ``vhdl:context``, ``vhdl:entity``, ``vhdl:package``,
-  ``vhdl:configuration``, ``vhdl:symbol``, ``vhdl:current-design``, ``vhdl:current-library``, ``vhdl:dependencies``,
-  ``vhdl:compile-order``, ``vhdl:hierarchy``
+  ``vhdl:configuration``, ``vhdl:symbol``, ``vhdl:current-design``, ``vhdl:current-library``, ``vhdl:dependency-graph``,
+  ``vhdl:compile-order-graph``, ``vhdl:hierarchy-graph``
 * Roles: ``:vhdl:design:``, ``:vhdl:lib:``, ``:vhdl:ctx:``, ``:vhdl:ent:``, ``:vhdl:arch:``, ``:vhdl:pack:``,
   ``:vhdl:config:``, ``:vhdl:type:``, ``:vhdl:const:``, ``:vhdl:sig:``, ``:vhdl:var:``, ``:vhdl:comp:``,
   ``:vhdl:view:``, ``:vhdl:func:``, ``:vhdl:proc:``, ``:vhdl:generic:``, ``:vhdl:port:``
@@ -115,8 +115,8 @@ from VHDLDomain.Directive        import CurrentDesignDirective, CurrentLibraryDi
                                         LibraryDirective
 from VHDLDomain.Documentation    import DocumentationSyntax
 from VHDLDomain.Frontend         import DesignConfiguration, VHDLDomainException
-from VHDLDomain.Graph.Directive  import CompileOrderDirective, DependenciesDirective, GraphNode, HierarchyDirective, \
-                                        html_visit_GraphNode, latex_visit_GraphNode
+from VHDLDomain.Graph.Directive  import CompileOrderGraphDirective, DependencyGraphDirective, GraphNode, \
+                                        HierarchyGraphDirective, html_visit_GraphNode, latex_visit_GraphNode
 from VHDLDomain.Index            import EntityIndex, ModeViewIndex, PackageIndex, SubprogramIndex, TypeIndex
 from VHDLDomain.Pages            import DesignPages
 from VHDLDomain.Popup            import PopupNode, PopupReferenceNode, html_depart_PopupNode, html_visit_PopupNode, \
@@ -244,18 +244,18 @@ class VHDLDomain(Domain):
 	}  #: The object types, each with the roles referring to it.
 
 	directives: ClassVar[dict[str, type]] = {
-		"design":          DesignDirective,
-		"library":         LibraryDirective,
-		"context":         ContextDirective,
-		"entity":          EntityDirective,
-		"package":         PackageDirective,
-		"configuration":   ConfigurationDirective,
-		"symbol":          SymbolDirective,
-		"current-design":  CurrentDesignDirective,
-		"current-library": CurrentLibraryDirective,
-		"dependencies":    DependenciesDirective,
-		"compile-order":   CompileOrderDirective,
-		"hierarchy":       HierarchyDirective,
+		"design":              DesignDirective,
+		"library":             LibraryDirective,
+		"context":             ContextDirective,
+		"entity":              EntityDirective,
+		"package":             PackageDirective,
+		"configuration":       ConfigurationDirective,
+		"symbol":              SymbolDirective,
+		"current-design":      CurrentDesignDirective,
+		"current-library":     CurrentLibraryDirective,
+		"dependency-graph":    DependencyGraphDirective,
+		"compile-order-graph": CompileOrderGraphDirective,
+		"hierarchy-graph":     HierarchyGraphDirective,
 	}  #: The directives, by name.
 
 	roles: ClassVar[dict[str, XRefRole]] = {  # type: ignore[assignment]

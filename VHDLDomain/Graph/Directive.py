@@ -28,8 +28,8 @@
 # SPDX-License-Identifier: Apache-2.0                                                                                  #
 # ==================================================================================================================== #
 """
-The directives ``vhdl:dependencies``, ``vhdl:compile-order`` and ``vhdl:hierarchy``, which draw a design's graphs, and
-the node they emit.
+The directives ``vhdl:dependency-graph``, ``vhdl:compile-order-graph`` and ``vhdl:hierarchy-graph``, which draw a
+design's graphs, and the node they emit.
 
 Each directive draws one of pyVHDLModel's graphs of a design - or a portion of it -, laid out once by pyTooling's
 :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout`. HTML writes the picture as inline SVG, LaTeX as TikZ picture;
@@ -38,6 +38,7 @@ vertices and edges.
 """
 from __future__                        import annotations
 
+from functools                         import partial
 from hashlib                           import sha1
 from html                              import escape
 from pathlib                           import Path, PurePath
@@ -62,7 +63,8 @@ from pyTooling.Graph.Layout.Layered    import LayeredLayout
 from pyVHDLModel                       import Design, DependencyGraphVertexKind
 
 from VHDLDomain.Directive              import VHDLDirective
-from VHDLDomain.Graph                  import DesignGraphBuilder, FollowEdges, ImageFormat, selectPortion, vertexLabel
+from VHDLDomain.Graph                  import DesignGraphBuilder, FollowEdges, ImageFormat, declaringVertex, \
+                                              selectPortion, vertexLabel
 
 
 _logger = getLogger(__name__)
@@ -157,6 +159,7 @@ class GraphDirective(VHDLDirective):
 	The optional argument names the vertex a portion starts at; the portion holds the vertices reached from it by
 	following edges, see :func:`~VHDLDomain.Graph.selectPortion`. Without argument, the whole graph is drawn. Option
 	``:libraries:`` keeps the vertices of the named libraries only. An edge to a vertex, which isn't drawn, is left out.
+	Option ``:add-library-names:`` - default: ``vhdl_add_library_names`` - names a design unit with its library.
 
 	A derived class names the graph, its title and the layout direction by default, and finds the start vertex.
 	"""
@@ -209,17 +212,20 @@ class GraphDirective(VHDLDirective):
 		return direction
 
 	option_spec = {
-		"design":    directives.unchanged_required,
-		"depth":     directives.nonnegative_int,
-		"follow":    FollowEdges.Parse,
-		"libraries": _ParseNames,
-		"direction": _ParseDirection,
-		"format":    ImageFormat.Parse,
-		"alt":       directives.unchanged,
-		"caption":   directives.unchanged,
-		"name":      directives.unchanged,
+		"design":               directives.unchanged_required,
+		"depth":                directives.nonnegative_int,
+		"follow":               FollowEdges.Parse,
+		"libraries":            _ParseNames,
+		"direction":            _ParseDirection,
+		"format":               ImageFormat.Parse,
+		"alt":                  directives.unchanged,
+		"caption":              directives.unchanged,
+		"name":                 directives.unchanged,
+		"add-library-names":    directives.flag,
+		"no-add-library-names": directives.flag,
 	}  #: The design, if not the current one; the portion's depth and followed edges; the drawn libraries; the layout
-	#: direction; the picture's format, alternative text and caption; a name to refer to the picture.
+	#: direction; the picture's format, alternative text and caption; a name to refer to the picture; whether a label
+	#: contains the library's name.
 
 	def run(self) -> list[Node]:
 		"""
@@ -262,7 +268,7 @@ class GraphDirective(VHDLDirective):
 
 		layout = LayeredLayout(
 			direction=self.options.get("direction", self._DIRECTION),
-			label=vertexLabel
+			label=partial(vertexLabel, addLibraryName=self._AddLibraryNames())
 		).Compute(graph, portion)
 		node = self._Node(layout, designName)
 		self.set_source_info(node)
@@ -278,6 +284,22 @@ class GraphDirective(VHDLDirective):
 		self.add_name(figure)
 
 		return [figure, *messages]
+
+	def _AddLibraryNames(self) -> bool:
+		"""
+		Return whether a design unit's label contains the library's name.
+
+		It does with option ``:add-library-names:``, else not with ``:no-add-library-names:``, else per
+		``vhdl_add_library_names``.
+
+		:returns: ``True``, if a label contains the library's name.
+		"""
+		if "add-library-names" in self.options:
+			return True
+		elif "no-add-library-names" in self.options:
+			return False
+
+		return self.config.vhdl_add_library_names  # type: ignore[no-any-return]
 
 	def _Candidates(self, design: Design, graph: Graph) -> Nullable[list[Vertex]]:
 		"""
@@ -305,8 +327,14 @@ class GraphDirective(VHDLDirective):
 
 		candidates = []
 		for vertex in graph.IterateVertices():
-			value = vertex.Value
-			if (value if vertex["kind"] is DependencyGraphVertexKind.Library else value.Library) in libraries:
+			if (kind := vertex["kind"]) is DependencyGraphVertexKind.Library:
+				library = vertex.Value
+			elif kind is DependencyGraphVertexKind.Component:
+				library = declaringVertex(vertex).Value.Library
+			else:
+				library = vertex.Value.Library
+
+			if library in libraries:
 				candidates.append(vertex)
 
 		return candidates
@@ -351,16 +379,19 @@ class GraphDirective(VHDLDirective):
 		Find the vertices a name names, by vertex ID: the name as given, and in the current library.
 
 		pyVHDLModel's IDs are lower-case: a library ``lib_a``, a design unit ``lib_a.counter``, an architecture
-		``lib_a.counter(rtl)``, a package body ``lib_a.utilities(body)``.
+		``lib_a.counter(rtl)``, a package body ``lib_a.utilities(body)``, a component ``lib_a.utilities:counter``, which is
+		named as ``lib_a.utilities.counter``.
 
 		:param graph: The design's graph.
 		:param name:  The name.
 		:returns:     The matching vertices.
 		"""
-		normalized = "".join(name.split()).lower()
+		normalized =  "".join(name.split()).lower()
 		identifiers = [normalized]
 		if (library := self.env.ref_context.get("vhdl:library", None)) is not None:
 			identifiers.append(f"{library.lower()}.{normalized}")
+
+		identifiers.extend([":".join(identifier.rsplit(".", 1)) for identifier in identifiers if "." in identifier])
 
 		return [graph.GetVertexByID(identifier) for identifier in identifiers if graph.ContainsVertexByID(identifier)]
 
@@ -380,12 +411,12 @@ class GraphDirective(VHDLDirective):
 				alt += f", from {self.arguments[0].strip()}"
 
 		canvas = DesignGraphBuilder().Build(layout)
-		png = None
+		png =    None
 		if self.options.get("format", ImageFormat.DEFAULT) is ImageFormat.PNG:
-			from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibRenderer
+			from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
 
 			try:
-				png = MatplotlibRenderer(canvas).Render("png")
+				png = MatplotlibRenderer(canvas).Render(MatplotlibFormat.PNG)
 			except MissingDependencyError:
 				_logger.warning(
 					f"{self.directiveName}: Drawn as vector picture, as matplotlib isn't installed: install the extra "
@@ -394,7 +425,7 @@ class GraphDirective(VHDLDirective):
 				)
 
 		labels = {placement.Vertex: placement.Label for placement in layout.Placements}
-		lines = []
+		lines =  []
 		for placement in layout.Placements:
 			lines.append(placement.Label)
 			for edge in placement.Vertex.IterateOutboundEdges():
@@ -414,25 +445,26 @@ class GraphDirective(VHDLDirective):
 
 
 @export
-class DependenciesDirective(GraphDirective):
+class DependencyGraphDirective(GraphDirective):
 	"""
-	The directive ``vhdl:dependencies``: a design's dependency graph, or a portion of it.
+	The directive ``vhdl:dependency-graph``: a design's dependency graph, or a portion of it.
 
 	.. code-block:: rst
 
-	   .. vhdl:dependencies:: lib_StopWatch.toplevel(rtl)
+	   .. vhdl:dependency-graph:: lib_StopWatch.toplevel(rtl)
 	      :depth: 1
 
-	The argument names a library, a design unit as ``[library.]unit``, an architecture as ``[library.]entity(name)``
-	or a package body as ``[library.]package(body)``. An edge points from a design unit to what it references: a
-	library, a package, a context, an entity it instantiates or implements. Option ``:kinds:`` selects the kinds of
-	vertices drawn, by default the design units; the predefined libraries ``std`` and ``ieee`` are drawn with option
-	``:predefined:`` only.
+	The argument names a library, a design unit as ``[library.]unit``, an architecture as ``[library.]entity(name)``, a
+	package body as ``[library.]package(body)`` or a component as ``[library.]package.component``. An edge points from a
+	design unit to what it references: a library, a package, a context, a component or entity it instantiates, an entity
+	it implements; and from a component to its entity and to the design unit declaring it. Option ``:kinds:`` selects the
+	kinds of vertices drawn, by default the design units and components; the predefined libraries ``std`` and ``ieee``
+	are drawn with option ``:predefined:`` only.
 	"""
 
-	directiveName: ClassVar[str] =             "vhdl:dependencies"  #: Name the directive is invoked by.
-	_GRAPH:        ClassVar[str] =             "DependencyGraph"    #: The graph's property of the design.
-	_TITLE:        ClassVar[str] =             "Dependency graph"   #: The graph's title.
+	directiveName: ClassVar[str] =             "vhdl:dependency-graph"      #: Name the directive is invoked by.
+	_GRAPH:        ClassVar[str] =             "DependencyGraph"            #: The graph's property of the design.
+	_TITLE:        ClassVar[str] =             "Dependency graph"           #: The graph's title.
 	_DIRECTION:    ClassVar[LayoutDirection] = LayoutDirection.TopToBottom  #: Used units below their users.
 
 	_KINDS: ClassVar[dict[str, DependencyGraphVertexKind]] = {
@@ -442,14 +474,16 @@ class DependenciesDirective(GraphDirective):
 		"package-body":  DependencyGraphVertexKind.PackageBody,
 		"entity":        DependencyGraphVertexKind.Entity,
 		"architecture":  DependencyGraphVertexKind.Architecture,
+		"component":     DependencyGraphVertexKind.Component,
 		"configuration": DependencyGraphVertexKind.Configuration,
 		"document":      DependencyGraphVertexKind.Document,
 	}  #: The vertex kinds, by their name in option ``:kinds:``.
 
 	_DEFAULT_KINDS: ClassVar[DependencyGraphVertexKind] = (
 		DependencyGraphVertexKind.Context | DependencyGraphVertexKind.Package | DependencyGraphVertexKind.PackageBody |
-		DependencyGraphVertexKind.Entity | DependencyGraphVertexKind.Architecture | DependencyGraphVertexKind.Configuration
-	)  #: The vertex kinds drawn without option ``:kinds:``: the design units.
+		DependencyGraphVertexKind.Entity | DependencyGraphVertexKind.Architecture | DependencyGraphVertexKind.Component |
+		DependencyGraphVertexKind.Configuration
+	)  #: The vertex kinds drawn without option ``:kinds:``: the design units and components.
 
 	@staticmethod
 	def _ParseKinds(argument: Nullable[str]) -> DependencyGraphVertexKind:
@@ -462,7 +496,7 @@ class DependenciesDirective(GraphDirective):
 		:raises ValueError: If a name is no vertex kind. |br|
 		                    The note lists the allowed values.
 		"""
-		allowed = DependenciesDirective._KINDS
+		allowed = DependencyGraphDirective._KINDS
 		kinds =   DependencyGraphVertexKind(0)
 		for name in GraphDirective._ParseNames(argument):
 			if (kind := allowed.get(name, None)) is None:
@@ -502,23 +536,23 @@ class DependenciesDirective(GraphDirective):
 
 
 @export
-class CompileOrderDirective(GraphDirective):
+class CompileOrderGraphDirective(GraphDirective):
 	"""
-	The directive ``vhdl:compile-order``: a design's compile-order graph, or a portion of it.
+	The directive ``vhdl:compile-order-graph``: a design's compile-order graph, or a portion of it.
 
 	.. code-block:: rst
 
-	   .. vhdl:compile-order:: StopWatch.vhdl
-	      :follow: inbound
+	   .. vhdl:compile-order-graph:: StopWatch.vhdl
+	      :follow: used-by
 
 	A vertex is a source file. The argument names a file by its name or the end of its path, e.g. ``Counter.vhdl`` or
 	``StopWatch/Counter.vhdl``. An edge points from a file to a file compiled before it. By default, the picture is laid
 	out from bottom to top: a file is drawn below the files compiled before it.
 	"""
 
-	directiveName: ClassVar[str] =             "vhdl:compile-order"  #: Name the directive is invoked by.
-	_GRAPH:        ClassVar[str] =             "CompileOrderGraph"   #: The graph's property of the design.
-	_TITLE:        ClassVar[str] =             "Compile order"       #: The graph's title.
+	directiveName: ClassVar[str] =             "vhdl:compile-order-graph"   #: Name the directive is invoked by.
+	_GRAPH:        ClassVar[str] =             "CompileOrderGraph"          #: The graph's property of the design.
+	_TITLE:        ClassVar[str] =             "Compile order"              #: The graph's title.
 	_DIRECTION:    ClassVar[LayoutDirection] = LayoutDirection.BottomToTop  #: Files compiled first on top.
 
 	def _FindVertices(self, graph: Graph, name: str) -> list[Vertex]:
@@ -534,20 +568,20 @@ class CompileOrderDirective(GraphDirective):
 
 
 @export
-class HierarchyDirective(GraphDirective):
+class HierarchyGraphDirective(GraphDirective):
 	"""
-	The directive ``vhdl:hierarchy``: a design's hierarchy graph, or a portion of it.
+	The directive ``vhdl:hierarchy-graph``: a design's hierarchy graph, or a portion of it.
 
 	.. code-block:: rst
 
-	   .. vhdl:hierarchy:: lib_StopWatch.toplevel
+	   .. vhdl:hierarchy-graph:: lib_StopWatch.toplevel
 
 	A vertex is an entity or an architecture. The argument names an entity as ``[library.]entity``, or an architecture as
 	``[library.]entity(name)``. An edge points from an entity to its architectures, and from an architecture to the
 	entities it instantiates.
 	"""
 
-	directiveName: ClassVar[str] =             "vhdl:hierarchy"  #: Name the directive is invoked by.
-	_GRAPH:        ClassVar[str] =             "HierarchyGraph"  #: The graph's property of the design.
-	_TITLE:        ClassVar[str] =             "Hierarchy"       #: The graph's title.
+	directiveName: ClassVar[str] =             "vhdl:hierarchy-graph"       #: Name the directive is invoked by.
+	_GRAPH:        ClassVar[str] =             "HierarchyGraph"             #: The graph's property of the design.
+	_TITLE:        ClassVar[str] =             "Hierarchy"                  #: The graph's title.
 	_DIRECTION:    ClassVar[LayoutDirection] = LayoutDirection.TopToBottom  #: The top-level on top.

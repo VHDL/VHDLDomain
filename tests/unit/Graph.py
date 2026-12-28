@@ -41,14 +41,16 @@ from pyTooling.Graph.Layout.Layered import LayeredLayout
 from pyTooling.Testing              import Testcase
 
 from pyVHDLModel                    import Design, DependencyGraphVertexKind, Document
-from pyVHDLModel.Concurrent         import EntityInstantiation
-from pyVHDLModel.DesignUnit         import Architecture, DesignUnit, Entity, LibraryClause, Package, PackageBody, \
-                                           UseClause
+from pyVHDLModel.Concurrent         import ComponentInstantiation, EntityInstantiation
+from pyVHDLModel.DesignUnit         import Architecture, Component, DesignUnit, Entity, LibraryClause, Package, \
+                                           PackageBody, UseClause
 from pyVHDLModel.Name               import AllName, SelectedName, SimpleName
-from pyVHDLModel.Symbol             import AllPackageMembersReferenceSymbol, EntityInstantiationSymbol, EntitySymbol, \
-                                           LibraryReferenceSymbol, PackageSymbol
+from pyVHDLModel.Symbol             import AllPackageMembersReferenceSymbol, ComponentInstantiationSymbol, \
+                                           EntityInstantiationSymbol, EntitySymbol, LibraryReferenceSymbol, \
+                                           PackageSymbol
 
-from VHDLDomain.Graph               import DesignGraphBuilder, FollowEdges, ImageFormat, selectPortion, vertexLabel
+from VHDLDomain.Graph               import DesignGraphBuilder, FollowEdges, ImageFormat, declaringVertex, \
+                                           selectPortion, vertexLabel
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -109,6 +111,41 @@ def demo() -> Design:
 	return design
 
 
+def demoComponents() -> Design:
+	"""
+	Build and analyze design ``Demo`` of one library and one document: architecture ``Top(rtl)`` instantiates entity
+	``Leaf`` by a component, which package ``Components`` declares, and entity ``Local`` by a component it declares.
+
+	:returns: The design.
+	"""
+	design =   Design("Demo")
+	document = Document(Path("top.vhdl"))
+	design.LoadStdLibrary()
+	for unit in (
+		Package("Components", declaredItems=[Component("Leaf")]),
+		Entity("Leaf"),
+		Entity("Local"),
+		Entity("Top"),
+		Architecture(
+			"rtl", EntitySymbol(SimpleName("Top")),
+			contextItems=[
+				UseClause([AllPackageMembersReferenceSymbol(AllName(SelectedName("Components", SimpleName("work"))))])
+			],
+			declaredItems=[Component("Local")],
+			statements=[
+				ComponentInstantiation("leaf1", ComponentInstantiationSymbol(SimpleName("Leaf"))),
+				ComponentInstantiation("local1", ComponentInstantiationSymbol(SimpleName("Local")))
+			]
+		)
+	):
+		document._AddDesignUnit(unit)
+
+	design.AddDocument(document, design.GetLibrary("lib_A"))
+	design.Analyze()
+
+	return design
+
+
 class Labels(Testcase):
 	def test_DesignUnits(self) -> None:
 		graph = demo().DependencyGraph
@@ -119,6 +156,36 @@ class Labels(Testcase):
 		self.assertEqual("lib_A.Leaf", vertexLabel(graph.GetVertexByID("lib_a.leaf")))
 		self.assertEqual("lib_A.Leaf(rtl)", vertexLabel(graph.GetVertexByID("lib_a.leaf(rtl)")))
 		self.assertEqual("Std.Standard", vertexLabel(graph.GetVertexByID("std.standard")))
+
+	def test_WithoutLibrary(self) -> None:
+		"""A design unit is named without its library; a library keeps its name."""
+		graph = demo().DependencyGraph
+
+		for vertexID, label in (
+			("lib_a",             "lib_A"),
+			("lib_a.types",       "Types"),
+			("lib_a.types(body)", "Types(body)"),
+			("lib_a.leaf(rtl)",   "Leaf(rtl)"),
+		):
+			with self.subTest(vertex=vertexID):
+				self.assertEqual(label, vertexLabel(graph.GetVertexByID(vertexID), addLibraryName=False))
+
+	def test_Components(self) -> None:
+		"""A component is named with the package or architecture declaring it."""
+		graph = demoComponents().DependencyGraph
+
+		for vertexID, label, short in (
+			("lib_a.components:leaf", "lib_A.Components.Leaf", "Components.Leaf"),
+			("lib_a.top(rtl):local",  "lib_A.Top(rtl).Local",  "Top(rtl).Local"),
+		):
+			with self.subTest(vertex=vertexID):
+				self.assertEqual(label, vertexLabel(graph.GetVertexByID(vertexID)))
+				self.assertEqual(short, vertexLabel(graph.GetVertexByID(vertexID), addLibraryName=False))
+
+		with self.assertRaises(ValueError) as context:
+			declaringVertex(graph.GetVertexByID("lib_a.leaf"))
+
+		self.assertEqual("Parameter 'vertex' is not a component's vertex.", str(context.exception))
 
 	def test_Documents(self) -> None:
 		graph = demo().CompileOrderGraph
@@ -138,7 +205,7 @@ class Portions(Testcase):
 
 		self.assertEqual(vertices, selectPortion(vertices))
 
-	def test_Outbound(self) -> None:
+	def test_Uses(self) -> None:
 		graph = demo().HierarchyGraph
 
 		portion = selectPortion(graph.IterateVertices(), graph.GetVertexByID("lib_b.top(rtl)"))
@@ -159,10 +226,10 @@ class Portions(Testcase):
 
 		self.assertEqual(["lib_b.top"], [vertex.ID for vertex in portion])
 
-	def test_Inbound(self) -> None:
+	def test_UsedBy(self) -> None:
 		graph = demo().HierarchyGraph
 
-		portion = selectPortion(graph.IterateVertices(), graph.GetVertexByID("lib_a.leaf"), follow=FollowEdges.Inbound)
+		portion = selectPortion(graph.IterateVertices(), graph.GetVertexByID("lib_a.leaf"), follow=FollowEdges.UsedBy)
 
 		self.assertEqual(["lib_a.leaf", "lib_b.top", "lib_b.top(rtl)"], [vertex.ID for vertex in portion])
 
@@ -175,7 +242,7 @@ class Portions(Testcase):
 
 	def test_Restricted(self) -> None:
 		"""An edge to a vertex not given isn't followed."""
-		graph = demo().HierarchyGraph
+		graph =    demo().HierarchyGraph
 		vertices = [vertex for vertex in graph.IterateVertices() if vertex.ID != "lib_a.leaf"]
 
 		portion = selectPortion(vertices, graph.GetVertexByID("lib_b.top"))
@@ -246,8 +313,8 @@ class Portions(Testcase):
 
 class Options(Testcase):
 	def test_FollowEdges(self) -> None:
-		self.assertIs(FollowEdges.Outbound, FollowEdges.Parse(None))
-		self.assertIs(FollowEdges.Inbound, FollowEdges.Parse("inbound"))
+		self.assertIs(FollowEdges.Uses, FollowEdges.Parse(None))
+		self.assertIs(FollowEdges.UsedBy, FollowEdges.Parse("used-by"))
 		self.assertIs(FollowEdges.Both, FollowEdges.Parse("both"))
 
 	def test_ImageFormat(self) -> None:
@@ -264,8 +331,8 @@ class Builder(Testcase):
 		canvas = DesignGraphBuilder().Build(layout)
 
 		fills = {}
-		for group in canvas.Children[-layout.PlacementCount:]:
-			rectangle, text = group.Children
+		for rectangle in canvas.Children[-layout.PlacementCount:]:
+			text =                rectangle.Labels["label"].Text
 			fills[text.Content] = rectangle.Fill.Color.ToHex()
 			self.assertIs(CurrentColor(), rectangle.Stroke.Color)
 			self.assertEqual(RGBAColor(0, 0, 0), text.Fill.Color)
@@ -289,7 +356,8 @@ class Builder(Testcase):
 		Vertex(vertexID="A", graph=graph)
 		layout = LayeredLayout().Compute(graph)
 
-		rectangle, text = DesignGraphBuilder().Build(layout).Children[0].Children
+		rectangle = DesignGraphBuilder().Build(layout).Children[0]
+		text =      rectangle.Labels["label"].Text
 
 		self.assertIsNone(rectangle.Fill)
 		self.assertEqual(Fill(CurrentColor()).Color, text.Fill.Color)

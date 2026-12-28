@@ -33,9 +33,9 @@ Pictures of a design's graphs: the dependency graph, the compile-order graph and
 A design analyzed by pyVHDLModel holds three graphs of :mod:`pyTooling.Graph`, whose vertices carry a key-value-pair
 ``kind``, a :class:`~pyVHDLModel.DependencyGraphVertexKind`. :func:`selectPortion` selects a part of a graph: the
 vertices reached from a start vertex, optionally only up to a depth. :func:`vertexLabel` names a vertex as a design
-names its unit, e.g. ``lib_Utilities.Counter(rtl)``. pyTooling's :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout`
-lays the vertices out, and :class:`DesignGraphBuilder` draws the layout on a canvas, each box filled in the color of
-its kind.
+names its unit, e.g. ``lib_Utilities.Counter(rtl)`` or ``Counter(rtl)``. pyTooling's
+:class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` lays the vertices out, and :class:`DesignGraphBuilder` draws the
+layout on a canvas, each box filled in the color of its kind.
 
 .. code-block:: python
 
@@ -56,7 +56,7 @@ from pyTooling.Graph                import Vertex
 from pyTooling.Graph.Layout         import VertexPlacement
 from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 
-from pyVHDLModel                    import DependencyGraphVertexKind
+from pyVHDLModel                    import DependencyGraphEdgeKind, DependencyGraphVertexKind
 
 
 @export
@@ -68,11 +68,11 @@ class FollowEdges(StringEnum):
 	architecture to the entities it instantiates, from a source file to the files compiled before it.
 	"""
 
-	Outbound = "outbound"  #: Along the edges: what the start uses.
-	Inbound =  "inbound"   #: Against the edges: what uses the start.
-	Both =     "both"      #: Both directions.
+	Uses =    "uses"     #: Along the edges: what the start uses.
+	UsedBy =  "used-by"  #: Against the edges: what uses the start.
+	Both =    "both"     #: Both directions.
 
-	DEFAULT =  Outbound    #: Without a value, the edges are followed to what the start uses.
+	DEFAULT = Uses       #: Without a value, the edges are followed to what the start uses.
 
 
 @export
@@ -88,17 +88,39 @@ class ImageFormat(StringEnum):
 
 
 @export
-def vertexLabel(vertex: Vertex) -> str:
+def declaringVertex(vertex: Vertex) -> Vertex:
+	"""
+	Return the vertex of the design unit, which declares a component.
+
+	:param vertex:      The component's vertex in a design's dependency graph.
+	:returns:           The vertex of the package or architecture declaring the component.
+	:raises ValueError: If parameter 'vertex' has no edge to a declaring package or architecture.
+	"""
+	for edge in vertex.IterateOutboundEdges():
+		kind = edge["kind"]
+		if kind is DependencyGraphEdgeKind.DeclaringPackage or kind is DependencyGraphEdgeKind.DeclaringArchitecture:
+			return edge.Destination
+
+	ex = ValueError("Parameter 'vertex' is not a component's vertex.")
+	ex.add_note(f"Got vertex '{vertex.ID}'.")
+	raise ex
+
+
+@export
+def vertexLabel(vertex: Vertex, addLibraryName: bool = True) -> str:
 	"""
 	Return the label of a vertex of a design's graph: the name of the library, design unit or source file it represents.
 
 	A design unit is named with its library, e.g. ``lib_Utilities.Counter``; an architecture adds its name to the
-	entity's, e.g. ``lib_Utilities.Counter(rtl)``, a package body ``(body)`` to the package's. A source file is named by
-	its file name, e.g. ``Counter.vhdl``. A vertex of another kind is named by its ID.
+	entity's, e.g. ``lib_Utilities.Counter(rtl)``, a package body ``(body)`` to the package's. A component is named with
+	the design unit declaring it, e.g. ``lib_Utilities.Utilities_pkg.Debouncer``. A source file is named by its file name,
+	e.g. ``Counter.vhdl``. A vertex without kind is named by its ID.
 
-	:param vertex: The vertex, whose value is a :class:`~pyVHDLModel.Library`, a design unit or a
-	               :class:`~pyVHDLModel.Document`.
-	:returns:      The label.
+	:param vertex:         The vertex, whose value is a :class:`~pyVHDLModel.Library`, a design unit, a component or a
+	                       :class:`~pyVHDLModel.Document`.
+	:param addLibraryName: Optional, if ``True``, a design unit is named with its library, otherwise ``Counter(rtl)``.
+	                       Default: ``True``.
+	:returns:              The label.
 	"""
 	kind =  vertex.get("kind", None)
 	value = vertex.Value
@@ -106,14 +128,18 @@ def vertexLabel(vertex: Vertex) -> str:
 		return value.Path.name
 	elif kind is DependencyGraphVertexKind.Library:
 		return value.Identifier
-	elif kind is DependencyGraphVertexKind.Architecture:
-		return f"{value.Library.Identifier}.{value.Entity.Name.Identifier}({value.Identifier})"
-	elif kind is DependencyGraphVertexKind.PackageBody:
-		return f"{value.Library.Identifier}.{value.Package.Name.Identifier}(body)"
-	elif kind is None or kind is DependencyGraphVertexKind.Component:
+	elif kind is None:
 		return str(vertex.ID)
+	elif kind is DependencyGraphVertexKind.Component:
+		return f"{vertexLabel(declaringVertex(vertex), addLibraryName)}.{value.Identifier}"
+	elif kind is DependencyGraphVertexKind.Architecture:
+		label = f"{value.Entity.Name.Identifier}({value.Identifier})"
+	elif kind is DependencyGraphVertexKind.PackageBody:
+		label = f"{value.Package.Name.Identifier}(body)"
+	else:
+		label = value.Identifier
 
-	return f"{value.Library.Identifier}.{value.Identifier}"
+	return f"{value.Library.Identifier}.{label}" if addLibraryName else label
 
 
 @export
@@ -121,7 +147,7 @@ def selectPortion(
 	vertices: Iterable[Vertex],
 	start:    Nullable[Vertex] = None,
 	depth:    Nullable[int] = None,
-	follow:   FollowEdges = FollowEdges.Outbound
+	follow:   FollowEdges = FollowEdges.Uses
 ) -> list[Vertex]:
 	"""
 	Select a portion of a graph: the vertices reached from a start vertex, following edges up to a depth.
@@ -133,7 +159,7 @@ def selectPortion(
 	:param start:       Optional, the vertex the portion starts at. Default: ``None``, every given vertex.
 	:param depth:       Optional, the number of edges followed from the start vertex. Default: ``None``, as many as
 	                    there are.
-	:param follow:      Optional, the edges followed from the start vertex. Default: ``FollowEdges.Outbound``.
+	:param follow:      Optional, the edges followed from the start vertex. Default: ``FollowEdges.Uses``.
 	:returns:           The selected vertices, in the order of parameter 'vertices'.
 	:raises ValueError: If parameter 'vertices' is None.
 	:raises TypeError:  If parameter 'vertices' is not iterable.
@@ -192,8 +218,8 @@ def selectPortion(
 	if start is None:
 		return candidates
 
-	outbound = follow is not FollowEdges.Inbound
-	inbound =  follow is not FollowEdges.Outbound
+	outbound = follow is not FollowEdges.UsedBy
+	inbound =  follow is not FollowEdges.Uses
 	reached =  {start}
 	frontier = [start]
 	steps =    len(candidates) if depth is None else depth

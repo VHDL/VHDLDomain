@@ -168,7 +168,9 @@ vhdl_add_library_names
 
 Whether a design unit's signature names its library, as Sphinx' ``add_module_names`` names a Python class' module:
 ``False`` (default) - ``entity Counter`` - or ``True`` - ``entity lib_Utilities.Counter``. The declarations of a
-package and the architectures of an entity are named without library and unit, as a Python class' methods.
+package and the architectures of an entity are named without library and unit, as a Python class' methods. It is the
+default of the labels in a design's graphs, too: ``Counter(rtl)`` or ``lib_Utilities.Counter(rtl)`` (see
+:ref:`DIR/graphs`).
 
 .. code-block:: Python
 

@@ -33,8 +33,9 @@ Version 0.4.0 (2026)
    * ``vhdl:entity`` and ``vhdl:package`` show the mode view indication of a port or parameter as it's declared, e.g.
      ``view Source of T_STREAM``, or ``view (Source) of T_STREAMS`` for an array. ``vhdl:symbol`` writes the name of an
      array's mode view in parentheses.
-   * New directives ``vhdl:dependencies``, ``vhdl:compile-order`` and ``vhdl:hierarchy``: a design's dependency,
-     compile-order and hierarchy graph - or a portion of it -, as SVG in HTML and TikZ in LaTeX, or as PNG image.
+   * New directives ``vhdl:dependency-graph``, ``vhdl:compile-order-graph`` and ``vhdl:hierarchy-graph``: a design's
+     dependency, compile-order and hierarchy graph - or a portion of it -, as SVG in HTML and TikZ in LaTeX, or as PNG
+     image.
 
    .. rubric:: Bug Fixes
 

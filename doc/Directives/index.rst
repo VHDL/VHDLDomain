@@ -7,8 +7,8 @@ A directive describes an object of a design read into the domain (see :ref:`CONF
 design unit - entity, package, context, configuration. ``vhdl:design`` and ``vhdl:library`` also set the design and
 library, which the following directives and references of the document are in, until the next one;
 ``vhdl:current-design`` and ``vhdl:current-library`` only set them. ``vhdl:symbol`` draws an entity's or a component's
-interface symbol; ``vhdl:dependencies``, ``vhdl:compile-order`` and ``vhdl:hierarchy`` draw a design's graphs (see
-:ref:`DIR/graphs`).
+interface symbol; ``vhdl:dependency-graph``, ``vhdl:compile-order-graph`` and ``vhdl:hierarchy-graph`` draw a design's
+graphs (see :ref:`DIR/graphs`).
 
 .. contents:: Table of Contents
    :local:
@@ -402,7 +402,8 @@ the compile-order graph of its source files, and the hierarchy graph of its enti
 directive draws one of them - the whole graph, or a portion of it -, laid out in layers by pyTooling's
 :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout`: every edge points in the same direction, by default from top to
 bottom. An edge points from a user to what it uses. A box is named as the design names its unit, e.g.
-``lib_Utilities.Counter(rtl)``, and filled in the color of its kind:
+``Counter(rtl)`` - or ``lib_Utilities.Counter(rtl)`` with option ``add-library-names`` -, and filled in the color of
+its kind:
 
 .. list-table::
    :header-rows: 1
@@ -416,22 +417,25 @@ bottom. An edge points from a user to what it uses. A box is named as the design
      - ``lib_Utilities``
    * - Context
      - violet
-     - ``lib_StopWatch.StopWatch_ctx``
+     - ``StopWatch_ctx``
    * - Package
      - blue
-     - ``lib_Utilities.Utilities_pkg``
+     - ``Utilities_pkg``
    * - Package body
      - light blue
-     - ``lib_Utilities.Utilities_pkg(body)``
+     - ``Utilities_pkg(body)``
    * - Entity
      - green
-     - ``lib_Utilities.Counter``
+     - ``Counter``
    * - Architecture
      - orange
-     - ``lib_Utilities.Counter(rtl)``
+     - ``Counter(rtl)``
+   * - Component
+     - light cyan
+     - ``Utilities_pkg.Debouncer``
    * - Configuration
      - red
-     - ``lib_StopWatch.seg7_Display_cfg``
+     - ``seg7_Display_cfg``
    * - Source file
      - yellow
      - ``Counter.vhdl``
@@ -465,11 +469,11 @@ Every graph directive takes these options:
    The number of edges followed from the start vertex; ``0`` draws the start vertex only. Default: as many as there
    are.
 
-.. rst:directive:option:: follow: outbound | inbound | both
+.. rst:directive:option:: follow: uses | used-by | both
    :noindex:
 
-   The edges followed from the start vertex: ``outbound`` to what the start uses, ``inbound`` back to what uses the
-   start, or both. Default: ``outbound``.
+   The edges followed from the start vertex: ``uses`` to what the start uses, ``used-by`` back to what uses the start,
+   or both. Default: ``uses``.
 
 .. rst:directive:option:: libraries: names
    :noindex:
@@ -481,7 +485,7 @@ Every graph directive takes these options:
    :noindex:
 
    The direction the edges point in, from layer to layer. Default: ``top-to-bottom``; ``bottom-to-top`` for
-   ``vhdl:compile-order``.
+   ``vhdl:compile-order-graph``.
 
 .. rst:directive:option:: format: svg | png
    :noindex:
@@ -489,6 +493,17 @@ Every graph directive takes these options:
    The picture's format: ``svg`` is a vector picture, inline SVG in HTML and a TikZ picture in LaTeX; ``png`` is a PNG
    image in both, drawn by :term:`matplotlib` - installed by the extra ``diagram``; without it, the picture is a vector
    picture and warned about. Default: ``svg``.
+
+.. rst:directive:option:: add-library-names
+   :noindex:
+
+   Name a design unit with its library, e.g. ``lib_Utilities.Counter``, so units of the same name in several libraries
+   are told apart. Default: :ref:`CONFIG/add-library-names`, off.
+
+.. rst:directive:option:: no-add-library-names
+   :noindex:
+
+   Name a design unit without its library. ``add-library-names`` wins over it.
 
 .. rst:directive:option:: alt: text
    :noindex:
@@ -507,24 +522,26 @@ Every graph directive takes these options:
    A label to refer to the picture - or to its figure - by :rst:role:`ref` or :rst:role:`numref`.
 
 
-.. _DIR/dependencies:
+.. _DIR/dependency-graph:
 
-vhdl:dependencies
-=================
+vhdl:dependency-graph
+=====================
 
-.. rst:directive:: .. vhdl:dependencies:: [name]
+.. rst:directive:: .. vhdl:dependency-graph:: [name]
 
    Draw a design's dependency graph: an edge points from a design unit to what it references - a library, a package, a
-   context, an entity it instantiates or implements.
+   context, a component or entity it instantiates, an entity it implements. An edge points from a component to the
+   entity it's bound to, and to the design unit declaring it.
 
-   The argument names a library, a design unit as ``[library.]unit``, an architecture as ``[library.]entity(name)`` or
-   a package body as ``[library.]package(body)``; without library, the unit is looked up in the current library too.
+   The argument names a library, a design unit as ``[library.]unit``, an architecture as ``[library.]entity(name)``, a
+   package body as ``[library.]package(body)`` or a component as ``[library.]package.component``; without library, the
+   unit is looked up in the current library too.
 
    .. rst:directive:option:: kinds: kinds
 
       The kinds of vertices drawn, separated by commas or spaces: ``library``, ``context``, ``package``,
-      ``package-body``, ``entity``, ``architecture``, ``configuration`` and ``document`` (a source file). Default: the
-      design units, every kind but ``library`` and ``document``.
+      ``package-body``, ``entity``, ``architecture``, ``component``, ``configuration`` and ``document`` (a source file).
+      Default: the design units and components, every kind but ``library`` and ``document``.
 
    .. rst:directive:option:: predefined
 
@@ -532,17 +549,17 @@ vhdl:dependencies
 
    .. code-block:: rst
 
-      .. vhdl:dependencies:: lib_StopWatch.toplevel(rtl)
+      .. vhdl:dependency-graph:: lib_StopWatch.toplevel(rtl)
          :depth: 1
          :direction: left-to-right
 
 
-.. _DIR/compile-order:
+.. _DIR/compile-order-graph:
 
-vhdl:compile-order
-==================
+vhdl:compile-order-graph
+========================
 
-.. rst:directive:: .. vhdl:compile-order:: [file]
+.. rst:directive:: .. vhdl:compile-order-graph:: [file]
 
    Draw a design's compile-order graph: an edge points from a source file to a file compiled before it. Laid out from
    bottom to top by default, a file is drawn below the files compiled before it.
@@ -552,16 +569,16 @@ vhdl:compile-order
 
    .. code-block:: rst
 
-      .. vhdl:compile-order::
+      .. vhdl:compile-order-graph::
          :libraries: lib_Utilities
 
 
-.. _DIR/hierarchy:
+.. _DIR/hierarchy-graph:
 
-vhdl:hierarchy
-==============
+vhdl:hierarchy-graph
+====================
 
-.. rst:directive:: .. vhdl:hierarchy:: [name]
+.. rst:directive:: .. vhdl:hierarchy-graph:: [name]
 
    Draw a design's hierarchy graph: an edge points from an entity to its architectures, and from an architecture to the
    entities it instantiates.
@@ -571,7 +588,7 @@ vhdl:hierarchy
 
    .. code-block:: rst
 
-      .. vhdl:hierarchy:: lib_StopWatch.toplevel
+      .. vhdl:hierarchy-graph:: lib_StopWatch.toplevel
          :caption: The design hierarchy of the StopWatch.
 
 

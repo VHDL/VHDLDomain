@@ -3,8 +3,7 @@
 StopWatch Graphs
 ################
 
-.. vhdl:design:: StopWatch
-   :no-index:
+.. vhdl:current-design:: StopWatch
 
 The graphs of the :ref:`StopWatch example <EX/StopWatch>`, drawn by the graph directives (see :ref:`DIR/graphs`): each
 picture next to the reStructuredText of its directive.
@@ -20,13 +19,13 @@ counters.
 
    .. tab-item:: Rendering
 
-      .. vhdl:hierarchy::
+      .. vhdl:hierarchy-graph::
 
    .. tab-item:: reStructuredText
 
       .. code-block:: rst
 
-         .. vhdl:hierarchy::
+         .. vhdl:hierarchy-graph::
 
 The entities below ``StopWatch``, as figure with a caption, from left to right:
 
@@ -34,7 +33,7 @@ The entities below ``StopWatch``, as figure with a caption, from left to right:
 
    .. tab-item:: Rendering
 
-      .. vhdl:hierarchy:: lib_StopWatch.StopWatch
+      .. vhdl:hierarchy-graph:: lib_StopWatch.StopWatch
          :direction: left-to-right
          :caption: The entities below ``StopWatch``.
 
@@ -42,7 +41,7 @@ The entities below ``StopWatch``, as figure with a caption, from left to right:
 
       .. code-block:: rst
 
-         .. vhdl:hierarchy:: lib_StopWatch.StopWatch
+         .. vhdl:hierarchy-graph:: lib_StopWatch.StopWatch
             :direction: left-to-right
             :caption: The entities below ``StopWatch``.
 
@@ -52,16 +51,16 @@ The entities using ``Counter``, as PNG image:
 
    .. tab-item:: Rendering
 
-      .. vhdl:hierarchy:: lib_Utilities.Counter
-         :follow: inbound
+      .. vhdl:hierarchy-graph:: lib_Utilities.Counter
+         :follow: used-by
          :format: png
 
    .. tab-item:: reStructuredText
 
       .. code-block:: rst
 
-         .. vhdl:hierarchy:: lib_Utilities.Counter
-            :follow: inbound
+         .. vhdl:hierarchy-graph:: lib_Utilities.Counter
+            :follow: used-by
             :format: png
 
 
@@ -74,14 +73,14 @@ The design units of ``lib_Utilities``:
 
    .. tab-item:: Rendering
 
-      .. vhdl:dependencies::
+      .. vhdl:dependency-graph::
          :libraries: lib_Utilities
 
    .. tab-item:: reStructuredText
 
       .. code-block:: rst
 
-         .. vhdl:dependencies::
+         .. vhdl:dependency-graph::
             :libraries: lib_Utilities
 
 What the architecture of ``toplevel`` uses directly, from left to right:
@@ -90,7 +89,7 @@ What the architecture of ``toplevel`` uses directly, from left to right:
 
    .. tab-item:: Rendering
 
-      .. vhdl:dependencies:: lib_StopWatch.toplevel(rtl)
+      .. vhdl:dependency-graph:: lib_StopWatch.toplevel(rtl)
          :depth: 1
          :direction: left-to-right
 
@@ -98,7 +97,7 @@ What the architecture of ``toplevel`` uses directly, from left to right:
 
       .. code-block:: rst
 
-         .. vhdl:dependencies:: lib_StopWatch.toplevel(rtl)
+         .. vhdl:dependency-graph:: lib_StopWatch.toplevel(rtl)
             :depth: 1
             :direction: left-to-right
 
@@ -108,7 +107,7 @@ What the entity ``Counter`` references, with its library and the predefined libr
 
    .. tab-item:: Rendering
 
-      .. vhdl:dependencies:: lib_Utilities.Counter
+      .. vhdl:dependency-graph:: lib_Utilities.Counter
          :depth: 1
          :kinds: library, package, entity
          :predefined:
@@ -117,7 +116,7 @@ What the entity ``Counter`` references, with its library and the predefined libr
 
       .. code-block:: rst
 
-         .. vhdl:dependencies:: lib_Utilities.Counter
+         .. vhdl:dependency-graph:: lib_Utilities.Counter
             :depth: 1
             :kinds: library, package, entity
             :predefined:
@@ -132,13 +131,13 @@ The source files in compile order: a file below the files compiled before it.
 
    .. tab-item:: Rendering
 
-      .. vhdl:compile-order::
+      .. vhdl:compile-order-graph::
 
    .. tab-item:: reStructuredText
 
       .. code-block:: rst
 
-         .. vhdl:compile-order::
+         .. vhdl:compile-order-graph::
 
 The files compiled before :file:`seg7_Display.vhdl`:
 
@@ -146,10 +145,10 @@ The files compiled before :file:`seg7_Display.vhdl`:
 
    .. tab-item:: Rendering
 
-      .. vhdl:compile-order:: seg7_Display.vhdl
+      .. vhdl:compile-order-graph:: seg7_Display.vhdl
 
    .. tab-item:: reStructuredText
 
       .. code-block:: rst
 
-         .. vhdl:compile-order:: seg7_Display.vhdl
+         .. vhdl:compile-order-graph:: seg7_Display.vhdl
