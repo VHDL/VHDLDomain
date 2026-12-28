@@ -22,6 +22,8 @@ Version 0.4.0 (2026)
    * New directives ``vhdl:current-design`` and ``vhdl:current-library``: they set the current design and library
      without describing them. ``vhdl:library`` with ``:no-index:`` describes the library now, without target and index
      entry.
+   * ``vhdl:entity`` draws the entity's interface symbol with the new option ``:symbol: show``; the new configuration
+     value ``vhdl_symbol`` sets it for every entity.
    * A design with a source file, which can't be read, is logged as an error naming the file and GHDL's messages. It
      ended the build with an exception.
    * ``vhdl:entity`` and ``vhdl:package`` show the mode view indication of a port or parameter as it's declared, e.g.

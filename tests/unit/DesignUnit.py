@@ -384,6 +384,40 @@ class Entity(DesignUnitProject):
 		)
 		self.assertEqual(["Allowed values: show, hide."], context.exception.__notes__)
 
+	def test_Symbol(self) -> None:
+		"""The symbol is drawn between the documentation and the ports; ``:symbol:`` without value draws it too."""
+		for option in (" show", ""):
+			with self.subTest(option=option):
+				self._page(f".. vhdl:entity:: Counter\n   :symbol:{option}\n\n   Content.\n")
+
+				self.assertEqual([], self._warningLines())
+				html = self._html("page")
+				self.assertEqual(1, html.count('<div class="vhdl vhdl-symbol"'))
+				self.assertLess(html.index("<p>Content.</p>"), html.index('<div class="vhdl vhdl-symbol"'))
+				self.assertLess(html.index('<div class="vhdl vhdl-symbol"'), html.index("Ports"))
+
+	def test_Symbol_Hide(self) -> None:
+		"""By default, no symbol is drawn; the option overrides the configuration value."""
+		self._page(".. vhdl:entity:: Counter\n")
+		self.assertNotIn("vhdl-symbol", self._html("page"))
+
+		self._page(".. vhdl:entity:: Counter\n   :symbol: hide\n", vhdl_symbol="show")
+		self.assertNotIn("vhdl-symbol", self._html("page"))
+
+	def test_Symbol_Configuration(self) -> None:
+		"""With ``vhdl_symbol``, every entity with generics or ports has a symbol."""
+		self._page(".. vhdl:entity:: Counter\n\n.. vhdl:entity:: Adder\n", vhdl_symbol="show")
+
+		self.assertEqual([], self._warningLines())
+		self.assertEqual(1, self._html("page").count('<div class="vhdl vhdl-symbol"'))
+
+	def test_Symbol_InvalidConfiguration(self) -> None:
+		with self.assertRaises(ConfigError) as context:
+			self._page(".. vhdl:entity:: Counter\n", vhdl_symbol="left")
+
+		self.assertEqual("conf.py: vhdl_symbol: 'left' is not a choice of the interface symbol.", str(context.exception))
+		self.assertEqual(["Allowed values: show, hide."], context.exception.__notes__)
+
 	def test_QualifiedArgument(self) -> None:
 		app = self._build({"page": "Page\n####\n\n.. vhdl:design:: Demo\n\n.. vhdl:entity:: lib_A.Counter\n"})
 

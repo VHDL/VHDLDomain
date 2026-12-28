@@ -73,6 +73,7 @@ from pyVHDLModel.Type            import AccessType, ArrayType, BaseType, Enumera
 from VHDLDomain.Directive        import VHDLDirective
 from VHDLDomain.Documentation    import DocumentationSyntax
 from VHDLDomain.Popup            import PopupNode, popupContent
+from VHDLDomain.Symbol.Directive import SymbolDirectiveMixin
 
 
 _logger = getLogger(__name__)
@@ -120,6 +121,29 @@ class ArchitectureDescriptions(StringEnum):
 	Hide = "hide"  #: The architecture's declaration only.
 
 	DEFAULT = Show  #: Without a value, the documentation comment is shown.
+
+
+@export
+class SymbolDisplay(StringEnum):
+	"""
+	Whether ``vhdl:entity`` draws the entity's interface symbol, as option ``:symbol:`` and ``vhdl_symbol`` state it.
+	"""
+
+	Show = "show"  #: The interface symbol, as ``vhdl:symbol`` draws it.
+	Hide = "hide"  #: No interface symbol.
+
+	DEFAULT = Hide  #: Without a configuration value, no symbol is drawn.
+
+	@classmethod
+	def ParseOption(cls, value: Nullable[str]) -> SymbolDisplay:
+		"""
+		Convert the value of option ``:symbol:``.
+
+		:param value:       The option's value, or ``None``, if the option has no value.
+		:returns:           The member of that value; :attr:`Show`, if the option has no value.
+		:raises ValueError: If no member has that value.
+		"""
+		return cls.Show if value is None else cls.Parse(value)  # type: ignore[return-value]
 
 
 @export
@@ -600,9 +624,9 @@ class DesignUnitDirective(VHDLDirective):
 
 
 @export
-class EntityDirective(DesignUnitDirective):
+class EntityDirective(DesignUnitDirective, SymbolDirectiveMixin):
 	"""
-	The directive ``vhdl:entity``: an entity's declaration, documentation, generics, ports and architectures.
+	The directive ``vhdl:entity``: an entity's declaration, documentation, symbol, generics, ports and architectures.
 
 	.. code-block:: rst
 
@@ -614,7 +638,8 @@ class EntityDirective(DesignUnitDirective):
 	``vhdl_architectures`` - lists the architectures ``always``, only for ``multiple`` architectures, or ``never``;
 	option ``:architecture-descriptions:`` - default: ``vhdl_architecture_descriptions`` - shows or hides their
 	documentation. Option ``:style:`` - default: ``vhdl_style`` - selects the style of the generics and ports, see
-	:class:`InterfaceStyle`.
+	:class:`InterfaceStyle`. Option ``:symbol:`` - default: ``vhdl_symbol`` - shows or hides the entity's interface
+	symbol.
 	"""
 
 	directiveName: ClassVar[str] = "vhdl:entity"  #: Name the directive is invoked by.
@@ -624,8 +649,9 @@ class EntityDirective(DesignUnitDirective):
 		"architectures":             ArchitectureListing.Parse,
 		"architecture-descriptions": ArchitectureDescriptions.Parse,
 		"style":                     InterfaceStyle.Parse,
-	}  #: The options of every design-unit directive, which architectures are listed, with or without documentation, and
-	#: the style of the interface lists.
+		"symbol":                    SymbolDisplay.ParseOption,
+	}  #: The options of every design-unit directive, which architectures are listed, with or without documentation, the
+	#: style of the interface lists, and whether the interface symbol is drawn.
 
 	_KEYWORD:     ClassVar[str] = "entity"    #: The unit's keyword in VHDL.
 	_COLLECTION:  ClassVar[str] = "Entities"  #: The collection of :class:`~pyVHDLModel.Library` holding entities.
@@ -633,7 +659,9 @@ class EntityDirective(DesignUnitDirective):
 
 	def _Interface(self, unit: DesignUnit, library: Library, qualifiedName: str, content: addnodes.desc_content) -> None:
 		"""
-		Write an entity's generics, ports and architectures.
+		Write an entity's interface symbol, generics, ports and architectures.
+
+		The symbol is drawn with ``:symbol: show`` - default: ``vhdl_symbol`` -, if the entity has generics or ports.
 
 		The architectures are listed per option ``:architectures:`` - default: ``vhdl_architectures`` -: ``always``, only
 		for more than one architecture (``multiple``), or ``never``. With ``:architecture-descriptions: hide`` - default:
@@ -645,6 +673,12 @@ class EntityDirective(DesignUnitDirective):
 		:param content:       The entity's description content.
 		"""
 		entity: Entity = unit  # type: ignore[assignment]
+		if (
+			self.options.get("symbol", self.config.vhdl_symbol) is SymbolDisplay.Show
+			and len(entity.GenericItems) + len(entity.PortItems) > 0
+		):
+			content += self._Symbol(entity)
+
 		self._style = self._InterfaceStyle()
 		if (fields := self._InterfaceFields(entity, qualifiedName)) is not None:
 			content += fields
