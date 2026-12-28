@@ -54,11 +54,13 @@ from pyTooling.Decorators        import export
 from pyTooling.MetaClasses       import abstractmethod
 
 from pyVHDLModel                 import Library
-from pyVHDLModel.Base            import DocumentedEntityMixin, identifiersOf
+from pyVHDLModel.Base            import DocumentedEntityMixin
 from pyVHDLModel.DesignUnit      import Component, Configuration, Context, DesignUnit, Entity, Package
 from pyVHDLModel.Interface       import GenericConstantInterfaceItem, GenericFunctionInterfaceItem, \
                                         GenericInterfaceItemMixin, GenericPackageInterfaceItem, \
-                                        GenericTypeInterfaceItem, InterfaceItemWithModeMixin, PortSignalInterfaceItem
+                                        GenericTypeInterfaceItem, InterfaceItemWithModeMixin, ModeViewIndicationMixin, \
+                                        ParameterArrayViewSignalInterfaceItem, ParameterInterfaceItemMixin, \
+                                        PortArrayViewSignalInterfaceItem, PortInterfaceItemMixin
 from pyVHDLModel.Object          import Constant, DeferredConstant, SharedVariable, Signal, WithDefaultExpressionMixin
 from pyVHDLModel.Subprogram      import Function, Procedure, Subprogram
 from pyVHDLModel.Symbol          import SubtypeSymbol
@@ -461,8 +463,29 @@ class DesignUnitDirective(VHDLDirective):
 		"""
 		return tuple(
 			identifier if identifier[0].isalnum() or identifier[0] == "\\" else f'"{identifier}"'
-			for identifier in identifiersOf(item)
+			for identifier in item.Identifiers
 		)
+
+	def _SubtypeOrModeView(self, item: PortInterfaceItemMixin | ParameterInterfaceItemMixin) -> str:
+		"""
+		Write a port's or parameter's subtype, or - if it's declared with a mode view - its mode view indication.
+
+		The mode view's name is enclosed in parentheses, if the mode view applies to the elements of an array.
+
+		**Format:** ``unsigned(7 downto 0)``, ``view Source``, ``view Source of Stream`` or ``view (Source) of Streams``
+
+		:param item: The port or parameter.
+		:returns:    The VHDL text, or an empty string if the item has no subtype.
+		"""
+		subtype = "" if (symbol := getattr(item, "Subtype", None)) is None else self._Format(symbol)
+		if not isinstance(item, ModeViewIndicationMixin):
+			return subtype
+
+		modeView = self._Format(item.ModeViewIndication)
+		if isinstance(item, (PortArrayViewSignalInterfaceItem, ParameterArrayViewSignalInterfaceItem)):
+			modeView = f"({modeView})"
+
+		return f"view {modeView}" if subtype == "" else f"view {modeView} of {subtype}"
 
 	def _Ports(self, unit: Entity | Component, qualifiedName: str, *, objects: bool = True) -> Nullable[nodes.field]:
 		"""
@@ -479,18 +502,12 @@ class DesignUnitDirective(VHDLDirective):
 
 		entries: list[tuple[Iterable[str], str, str, DocumentedEntityMixin]] = []
 		for item in unit.PortItems:
-			if isinstance(item, PortSignalInterfaceItem) and hasattr(item, "Mode"):
-				mode = str(item.Mode)
-			elif hasattr(item, "ModeViewIndication"):
-				mode = "view"
-			else:
-				mode = ""
-
-			subtype = "" if (symbol := getattr(item, "Subtype", None)) is None else self._Format(symbol)
+			mode =    str(item.Mode) if isinstance(item, InterfaceItemWithModeMixin) else ""
+			subtype = self._SubtypeOrModeView(item)
 			default = "" if (expression := getattr(item, "DefaultExpression", None)) is None else self._Format(expression)
 
 			declaration = " ".join(part for part in (mode, subtype) if part != "")
-			entries.append((identifiersOf(item), declaration, default, item))
+			entries.append((item.Identifiers, declaration, default, item))
 
 		return self._InterfaceField("Ports", "port" if objects else None, qualifiedName, entries)
 
@@ -943,18 +960,18 @@ class PackageDirective(DesignUnitDirective):
 		entries: list[tuple[Iterable[str], str, str, DocumentedEntityMixin]] = []
 		for item in subprogram.ParameterItems:
 			mode =    str(item.Mode) if isinstance(item, InterfaceItemWithModeMixin) else ""
-			subtype = "" if (symbol := getattr(item, "Subtype", None)) is None else self._Format(symbol)
+			subtype = self._SubtypeOrModeView(item)
 			default = "" if (expression := getattr(item, "DefaultExpression", None)) is None else self._Format(expression)
 
 			declaration = " ".join(part for part in (mode, subtype) if part != "")
-			for identifier in identifiersOf(item):
+			for identifier in item.Identifiers:
 				text = identifier if declaration == "" else f"{identifier} : {declaration}"
 				if default != "":
 					text += f" := {default}"
 
 				parameters += addnodes.desc_parameter("", "", *self._TypeReferences(text, item, qualifiedName))
 
-			entries.append((identifiersOf(item), declaration, default, item))
+			entries.append((item.Identifiers, declaration, default, item))
 
 		suffix: list[Node] = [parameters]
 		variants: list[str] = ["method"] if method else []

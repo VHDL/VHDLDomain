@@ -47,7 +47,8 @@ from pyVHDLModel.Formatting.VHDL import VHDLWriter
 from pyVHDLModel.Interface       import GenericFunctionInterfaceItem, GenericInterfaceItemMixin, \
                                         GenericPackageInterfaceItem, GenericTypeInterfaceItem, \
                                         SingleGenericConstantDeclaration, SingleGenericDeclarationMixin, \
-                                        SinglePortDeclarationMixin, SinglePortSimpleSignalDeclaration
+                                        SinglePortArrayViewSignalDeclaration, SinglePortDeclarationMixin, \
+                                        SinglePortSimpleSignalDeclaration
 from pyVHDLModel.Symbol          import ConstrainedCompositeSubtypeSymbol, SimpleSubtypeSymbol, Symbol
 
 from VHDLDomain.Symbol           import InterfaceSymbol, Parameter, ParameterGroup, Pin, PinGroup, PinKind, PinSide
@@ -60,7 +61,8 @@ class VHDLConverter(metaclass=ExtendedType, slots=True):
 
 	Each identifier of a generic or port declaration becomes a parameter or pin of its own: ``a, b : in bit`` gives two
 	pins. A generic constant's parameter shows the subtype and the default value; a generic type, package, function or
-	procedure shows its VHDL keyword as type. A port's pin shows the subtype, or ``view`` and the mode view's name.
+	procedure shows its VHDL keyword as type. A port's pin shows the subtype, or ``view`` and the mode view's name - in
+	parentheses, if the mode view applies to the elements of an array.
 
 	A pin's properties follow from the port:
 
@@ -176,7 +178,8 @@ class VHDLConverter(metaclass=ExtendedType, slots=True):
 			side =      PinSide.Left if (mode := port.Mode) is Mode.Default or mode is Mode.In else PinSide.Right
 			isBus =     self._IsBus(port.Subtype)
 		else:
-			typeLabel = f"view {self._formatter(port.ModeViewIndication)}"  # type: ignore[attr-defined]
+			modeView =  self._formatter(port.ModeViewIndication)  # type: ignore[attr-defined]
+			typeLabel = f"view ({modeView})" if isinstance(port, SinglePortArrayViewSignalDeclaration) else f"view {modeView}"
 			side =      PinSide.Right
 			isBus =     True
 

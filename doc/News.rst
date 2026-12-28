@@ -11,12 +11,18 @@ Version 0.4.0 (2026)
 
 .. topic:: :gh:`v0.4.0 - unreleased <VHDL/VHDLDomain/releases/v0.4.0>`
 
+   .. rubric:: Changes
+
+   * pyVHDLModel 0.48 is required.
+   * ``vhdl:entity`` and ``vhdl:package`` show the mode view indication of a port or parameter as it's declared, e.g.
+     ``view Source of T_STREAM``, or ``view (Source) of T_STREAMS`` for an array. ``vhdl:symbol`` writes the name of an
+     array's mode view in parentheses.
+
    .. rubric:: Documentation
 
    * The published documentation shows the StopWatch example: the documentation job installs pyGHDL from PyPI,
      which reads it.
-   * The documentation reads the StopWatch example with the release pyGHDL 6.1.0 (``pyGHDL ~= 6.1.0`` in
-     :file:`doc/requirements.txt`) instead of a nightly build.
+   * The documentation reads the StopWatch example with a nightly build of pyGHDL, which requires pyVHDLModel 0.48.
    * The documentation is built with pyTooling.Sphinx 1.2: the dependency tables read the license overrides shared by
      every repository (:gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`); they state every package
      :file:`doc/Dependency.PackageOverrides.yaml` named, so the file is removed.

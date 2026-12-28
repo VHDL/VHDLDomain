@@ -264,8 +264,8 @@ Parameters and pins
 Each identifier of a generic or port declaration becomes a parameter or pin of its own: ``a, b : in bit`` gives two
 pins. A generic constant's parameter shows its subtype and default value, written as VHDL by pyVHDLModel's writer
 (warning type ``vhdl.writer`` for what it can't write yet); a generic type, package, function or procedure shows its
-VHDL keyword. A pin shows the port's subtype, or ``view`` and the name of the port's mode view. A pin's properties
-follow from the port:
+VHDL keyword. A pin shows the port's subtype, or ``view`` and the name of the port's mode view, in parentheses if it
+applies to the elements of an array. A pin's properties follow from the port:
 
 .. list-table::
    :header-rows: 1
