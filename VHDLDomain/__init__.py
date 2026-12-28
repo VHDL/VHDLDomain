@@ -57,7 +57,7 @@ design, a library or a design unit from the model, and a role refers to what a d
   ``vhdl_reference_popups``, ``vhdl_style``, ``vhdl_add_library_names``, ``vhdl_undoc_members``, ``vhdl_doc_syntax``,
   ``vhdl_symbol``
 * Node :class:`~VHDLDomain.Symbol.Directive.SymbolNode` with visitors for HTML and LaTeX, and LaTeX package ``tikz``
-* Node :class:`~VHDLDomain.Graph.Directive.GraphNode` with visitors for HTML and LaTeX
+* Extension ``pyTooling.Sphinx``, unless :file:`conf.py` lists it: the domain uses its nodes
 * Nodes :class:`~VHDLDomain.Popup.PopupReferenceNode` and :class:`~VHDLDomain.Popup.PopupNode` with visitors for HTML,
   and the stylesheet :file:`VHDLDomain.css` (see :mod:`VHDLDomain.Popup`)
 * Generated pages per library and design unit, for a design declared with ``pages`` (see :mod:`VHDLDomain.Pages`)
@@ -115,8 +115,7 @@ from VHDLDomain.Directive        import CurrentDesignDirective, CurrentLibraryDi
                                         LibraryDirective
 from VHDLDomain.Documentation    import DocumentationSyntax
 from VHDLDomain.Frontend         import DesignConfiguration, VHDLDomainException
-from VHDLDomain.Graph.Directive  import CompileOrderGraphDirective, DependencyGraphDirective, GraphNode, \
-                                        HierarchyGraphDirective, html_visit_GraphNode, latex_visit_GraphNode
+from VHDLDomain.Graph.Directive  import CompileOrderGraphDirective, DependencyGraphDirective, HierarchyGraphDirective
 from VHDLDomain.Index            import EntityIndex, ModeViewIndex, PackageIndex, SubprogramIndex, TypeIndex
 from VHDLDomain.Pages            import DesignPages
 from VHDLDomain.Popup            import PopupNode, PopupReferenceNode, html_depart_PopupNode, html_visit_PopupNode, \
@@ -800,7 +799,8 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_latex_package("tikz")
 	sphinx.connect("builder-inited", loadTikZLibraries)
 
-	sphinx.add_node(GraphNode, html=(html_visit_GraphNode, None), latex=(latex_visit_GraphNode, None))
+	# loaded only once, also if conf.py lists it: the nodes of a graph and of a comment in Markdown are its nodes
+	sphinx.setup_extension("pyTooling.Sphinx")
 
 	sphinx.add_node(PopupReferenceNode, html=(html_visit_PopupReferenceNode, None))
 	sphinx.add_node(PopupNode, html=(html_visit_PopupNode, html_depart_PopupNode))

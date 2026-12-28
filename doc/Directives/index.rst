@@ -494,10 +494,10 @@ Every graph directive takes these options:
    The picture's format, named as the formats of pyTooling.Sphinx' badges. Default: ``auto``.
 
    ``auto``, ``vector``
-      A vector picture: inline SVG in HTML, a TikZ picture in LaTeX.
+      A vector graphic: inline SVG in HTML, a TikZ picture in LaTeX.
    ``raster``, ``png``
       A PNG image in both, drawn by :term:`matplotlib` - installed by the extra ``diagram``; without it, the picture is
-      a vector picture and warned about.
+      a vector graphic and warned about.
    ``svg``
       Inline SVG in HTML. LaTeX can't draw SVG: the picture is warned about, and drawn as TikZ picture.
 
@@ -511,9 +511,8 @@ Every graph directive takes these options:
 .. rst:directive:option:: landscape
    :noindex:
 
-   Put the picture on a landscape page in LaTeX, by the extension ``pyTooling.Sphinx``; without it, the option is warned
-   about. Without this option, a picture gets a landscape page, if it's wider than high, and had to be scaled below 60 %
-   to fit a line of an A4 page.
+   Put the picture on a landscape page in LaTeX. Without this option, a picture gets a landscape page, if it's wider
+   than high, and had to be scaled below 60 % to fit a line of an A4 page.
 
 .. rst:directive:option:: no-landscape
    :noindex:
@@ -632,7 +631,7 @@ LaTeX
 Other builders, e.g. text
    A listing of the graph: a line per vertex, followed by a line per edge to a vertex drawn.
 
-A PNG image is named by a hash of its content, e.g. :file:`_images/vhdl-graph-<hash>.png`, and written only if no file
+A PNG image is named by a hash of its content, e.g. :file:`_images/drawing-<hash>.png`, and written only if no file
 of that name exists: an unchanged picture is written once.
 
 

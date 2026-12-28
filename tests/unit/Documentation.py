@@ -247,17 +247,11 @@ class Directive(Project):
 class WithoutExtension(Project):
 	_CONF: ClassVar[str] = CONF.replace(
 		'extensions = ["pyTooling.Sphinx", "VHDLDomain"]', 'extensions = ["VHDLDomain"]'
-	)  #: The project's :file:`conf.py`, without extension ``pyTooling.Sphinx``.
+	)  #: The project's :file:`conf.py`, not listing the extension ``pyTooling.Sphinx``.
 
 	def test_Markdown(self) -> None:
-		"""Without extension ``pyTooling.Sphinx``, a comment in Markdown is text, warned about once."""
+		"""A comment in Markdown is translated: VHDLDomain loads the extension itself."""
 		self._build({"page": f"{PAGE}.. vhdl:entity:: Plain\n\n.. vhdl:entity:: Display\n"}, vhdl_doc_syntax="gfm")
 
-		self.assertEqual(
-			[
-				"/src/page.rst:8: WARNING: vhdl:entity: Documentation comments in 'gfm' written as text: Extension "
-				"'pyTooling.Sphinx' isn't loaded. [vhdl.markdown]"
-			],
-			self._warningLines()
-		)
-		self.assertIn("<p>`code` and *emphasis*.</p>", self._html("page"))
+		self.assertEqual([], self._warningLines())
+		self.assertIn("and <em>emphasis</em>.</p>", self._html("page"))

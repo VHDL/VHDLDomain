@@ -44,8 +44,6 @@ from unittest.mock                  import patch
 from pyTooling.Graph.Layout         import LayoutDirection
 from pyTooling.Graph.Layout.Layered import LayeredLayout
 
-from VHDLDomain.Graph.Directive     import GraphNode
-
 from tests.unit.Domain              import Project
 
 
@@ -368,7 +366,7 @@ class Visitors(GraphProject):
 
 		self.assertEqual([], self._warningLines())
 		html = self._html("page")
-		self.assertIn('<div class="vhdl vhdl-graph" style="overflow-x: auto;">\n<svg xmlns=', html)
+		self.assertIn('<div class="vhdl vhdl-graph pytooling-drawing" style="overflow-x: auto;"><svg xmlns=', html)
 		self.assertIn("<title>Hierarchy of design Demo, from lib_B.Top</title>", html)
 		self.assertIn(">lib_A.Leaf(rtl)</text>", html)
 		self.assertIn('stroke="currentColor"', html)
@@ -388,7 +386,7 @@ class Visitors(GraphProject):
 		self.assertEqual([], self._warningLines())
 		html = self._html("page")
 		self.assertIsNotNone(
-			search(r'<figure class="align-default" id="fig-hierarchy">\s*<div class="vhdl vhdl-graph"', html)
+			search(r'<figure class="align-default" id="fig-hierarchy">\s*<div class="vhdl vhdl-graph pytooling-', html)
 		)
 		self.assertIn("The <em>hierarchy</em>.", html)
 		self.assertIn('href="#fig-hierarchy"', html)
@@ -396,7 +394,7 @@ class Visitors(GraphProject):
 	def test_HTML_Name(self) -> None:
 		self._build({"page": f"{HEAD}.. vhdl:hierarchy-graph::\n   :name: hierarchy\n"})
 
-		self.assertIn('<div class="vhdl vhdl-graph" id="hierarchy" style="overflow-x: auto;">', self._html("page"))
+		self.assertIn('<div class="vhdl vhdl-graph pytooling-drawing" id="hierarchy" style=', self._html("page"))
 
 	@skipUnless(matplotlibIsInstalled, "matplotlib isn't installed.")
 	def test_HTML_PNG(self) -> None:
@@ -406,8 +404,8 @@ class Visitors(GraphProject):
 		html = self._html("page")
 		self.assertIsNotNone(
 			match := search(
-				r'<img src="_images/(vhdl-graph-[0-9a-f]{40}\.png)" alt="Hierarchy of design Demo" '
-				r'style="width: [0-9.]+pt;" />',
+				r'<img src="_images/(drawing-[0-9a-f]{40}\.png)" alt="Hierarchy of design Demo" '
+				r'style="width: [0-9.]+pt; max-width: none;" />',
 				html
 			)
 		)
@@ -416,14 +414,14 @@ class Visitors(GraphProject):
 		self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
 
 	def test_PNG_MissingDependency(self) -> None:
-		"""Without matplotlib, the picture is drawn as vector picture."""
+		"""Without matplotlib, the picture is drawn as vector graphic."""
 		with patch.dict("sys.modules", {"matplotlib": None}):
 			self._build({"page": f"{HEAD}.. vhdl:hierarchy-graph::\n   :format: png\n"})
 
 		self.assertEqual(
 			[
-				"/src/page.rst:6: WARNING: vhdl:hierarchy-graph: Drawn as vector picture, as matplotlib isn't installed: "
-				"install the extra 'VHDLDomain[diagram]'. [vhdl.graph]"
+				"/src/page.rst:6: WARNING: Drawn as vector graphic, as matplotlib isn't installed. Install it with: "
+				"pip install pyTooling.Sphinx[canvas] [pyTooling.drawing]"
 			],
 			self._warningLines()
 		)
@@ -448,7 +446,7 @@ class Visitors(GraphProject):
 
 		self.assertEqual([], self._warningLines())
 		tex = self._tex()
-		self.assertIsNotNone(match := search(r"\\sphinxincludegraphics\{(vhdl-graph-[0-9a-f]{40}\.png)\}", tex))
+		self.assertIsNotNone(match := search(r"\\sphinxincludegraphics\{(drawing-[0-9a-f]{40}\.png)\}", tex))
 		self.assertTrue((self._path / "build" / "latex" / match[1]).exists())
 		self.assertNotIn("tikzpicture", tex)
 
@@ -481,7 +479,7 @@ class Formats(GraphProject):
 		self._build({"page": f"{HEAD}.. vhdl:hierarchy-graph::\n   :format: raster\n"})
 
 		self.assertEqual([], self._warningLines())
-		self.assertIn('<img src="_images/vhdl-graph-', self._html("page"))
+		self.assertIn('<img src="_images/drawing-', self._html("page"))
 
 	def test_LaTeX_SVG(self) -> None:
 		"""LaTeX can't draw SVG: the picture is warned about, and drawn as TikZ picture."""
@@ -489,8 +487,8 @@ class Formats(GraphProject):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:6: WARNING: LaTeX can't draw a graph as SVG: drawn as TikZ picture. Use format 'auto' or "
-				"'vector'. [vhdl.graph]"
+				"/src/page.rst:6: WARNING: LaTeX can't include an SVG image: drawn as TikZ picture. Use format 'auto' or "
+				"'vector'. [pyTooling.drawing]"
 			],
 			self._warningLines()
 		)
@@ -513,10 +511,7 @@ class Legend(GraphProject):
 
 
 class LandscapePage(GraphProject):
-	"""Design ``Demo`` with the extension ``pyTooling.Sphinx``, whose container LaTeX puts on a landscape page."""
-
-	#: The project's :file:`conf.py`.
-	_CONF: ClassVar[str] = CONF.replace('["VHDLDomain"]', '["VHDLDomain", "pyTooling.Sphinx"]')
+	"""Pictures of design ``Demo``, which LaTeX puts on a landscape page."""
 
 	def _isLandscape(self, options: str = "", textWidth: float = 450.0) -> bool:
 		"""
@@ -526,7 +521,7 @@ class LandscapePage(GraphProject):
 		:param textWidth: Optional, width of a line in points. Default: ``450.0``.
 		:returns:         ``True``, if the picture is on a landscape page.
 		"""
-		with patch("VHDLDomain.Graph.Directive.GraphDirective._TEXT_WIDTH", textWidth):
+		with patch("pyTooling.Sphinx.Drawing.LINE_WIDTH", textWidth):
 			self._build(
 				{"page": f"{HEAD}.. vhdl:hierarchy-graph::\n   :direction: left-to-right\n{options}"}, builder="latex"
 			)
@@ -552,38 +547,3 @@ class LandscapePage(GraphProject):
 		tex = self._tex()
 		self.assertLess(tex.index("\\begin{landscape}"), tex.index("\\begin{figure}"))
 		self.assertLess(tex.index("\\end{figure}"), tex.index("\\end{landscape}"))
-
-
-class WithoutLandscape(GraphProject):
-	"""Design ``Demo`` without the extension ``pyTooling.Sphinx``."""
-
-	def test_Option(self) -> None:
-		self._build({"page": f"{HEAD}.. vhdl:hierarchy-graph::\n   :landscape:\n"}, builder="latex")
-
-		self.assertEqual(
-			[
-				"/src/page.rst:6: WARNING: vhdl:hierarchy-graph: Option ':landscape:' is ignored: extension 'pyTooling.Sphinx' "
-				"isn't loaded. [vhdl.graph]"
-			],
-			self._warningLines()
-		)
-		self.assertNotIn("\\begin{landscape}", self._tex())
-
-
-class WriteImage(Project):
-	def test_Written(self) -> None:
-		node = GraphNode("", "", png=b"\x89PNG")
-
-		name = node.WriteImage(self._path / "images")
-
-		self.assertEqual("vhdl-graph-", name[:11])
-		self.assertEqual(b"\x89PNG", (self._path / "images" / name).read_bytes())
-
-	def test_Unchanged(self) -> None:
-		"""A file named by the same content isn't written again."""
-		node = GraphNode("", "", png=b"\x89PNG")
-		name = node.WriteImage(self._path)
-		(self._path / name).write_bytes(b"marker")
-
-		self.assertEqual(name, node.WriteImage(self._path))
-		self.assertEqual(b"marker", (self._path / name).read_bytes())

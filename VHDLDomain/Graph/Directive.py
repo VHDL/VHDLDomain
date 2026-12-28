@@ -29,138 +29,38 @@
 # ==================================================================================================================== #
 """
 The directives ``vhdl:dependency-graph``, ``vhdl:compile-order-graph`` and ``vhdl:hierarchy-graph``, which draw a
-design's graphs, and the node they emit.
+design's graphs.
 
 Each directive draws one of pyVHDLModel's graphs of a design - or a portion of it -, laid out once by pyTooling's
-:class:`~pyTooling.Graph.Layout.Layered.LayeredLayout`. HTML writes the picture as inline SVG, LaTeX as TikZ picture;
-in format ``raster``, both include a PNG image instead. Every other builder writes the node's text, a listing of the
-vertices and edges.
+:class:`~pyTooling.Graph.Layout.Layered.LayeredLayout`, and returns it as :class:`~pyTooling.Sphinx.Node.Drawing`:
+inline SVG or a PNG image in HTML, a TikZ picture or a PNG image in LaTeX. Every other builder writes the picture's
+text, a listing of the vertices and edges.
 """
-from __future__                        import annotations
+from __future__                     import annotations
 
-from functools                         import partial
-from hashlib                           import sha1
-from html                              import escape
-from pathlib                           import Path, PurePath
-from posixpath                         import join as posixJoin
-from typing                            import ClassVar, Optional as Nullable
+from functools                      import partial
+from pathlib                        import Path, PurePath
+from typing                         import ClassVar, Optional as Nullable
 
-from docutils                          import nodes
-from docutils.nodes                    import Node
-from docutils.parsers.rst              import directives
-from sphinx.util.docutils              import is_node_registered
-from sphinx.util.logging               import getLogger
-from sphinx.writers.html5              import HTML5Translator
-from sphinx.writers.latex              import LaTeXTranslator
+from docutils                       import nodes
+from docutils.nodes                 import Node
+from docutils.parsers.rst           import directives
+from sphinx.util.logging            import getLogger
 
-from pyTooling.Cartesian2D.Render.SVG  import SVGRenderer
-from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
-from pyTooling.Decorators              import export
-from pyTooling.Exceptions              import MissingDependencyError
-from pyTooling.Graph                   import Graph, Vertex
-from pyTooling.Graph.Layout            import GraphLayout, LayoutDirection
-from pyTooling.Graph.Layout.Layered    import LayeredLayout
-from pyTooling.Sphinx.Node             import Landscape
+from pyTooling.Decorators           import export
+from pyTooling.Graph                import Graph, Vertex
+from pyTooling.Graph.Layout         import GraphLayout, LayoutDirection
+from pyTooling.Graph.Layout.Layered import LayeredLayout
+from pyTooling.Sphinx.Drawing       import DrawingFormat, LegendPosition
+from pyTooling.Sphinx.Node          import Drawing
 
-from pyVHDLModel                       import Design, DependencyGraphVertexKind
+from pyVHDLModel                    import Design, DependencyGraphVertexKind
 
-from VHDLDomain.Directive              import VHDLDirective
-from VHDLDomain.Graph                  import DesignGraphBuilder, FollowEdges, ImageFormat, LegendPosition, \
-                                              declaringVertex, selectPortion, vertexLabel
+from VHDLDomain.Directive           import VHDLDirective
+from VHDLDomain.Graph               import DesignGraphBuilder, FollowEdges, declaringVertex, selectPortion, vertexLabel
 
 
 _logger = getLogger(__name__)
-
-
-@export
-class GraphNode(nodes.literal_block):
-	"""
-	The picture of a design's graph, which HTML draws as inline SVG and LaTeX as TikZ picture - or both as PNG image.
-
-	The picture is rendered once, by the directive: attribute ``svg`` holds the SVG image, ``tikz`` the TikZ picture,
-	``png`` the PNG image's content of a raster image, otherwise ``None``; ``format`` holds the format's name, ``alt`` the
-	picture's alternative text, ``width`` its width in points. The node's text lists the vertices and edges, so a builder
-	without visitors for this node writes it as a literal block.
-	"""
-
-	def WriteImage(self, directory: Path) -> str:
-		"""
-		Write the PNG image into a directory, named by a hash of its content, unless the file exists already.
-
-		An unchanged picture is written once: a later build finds a file of the same name, thus of the same content.
-
-		:param directory: The directory.
-		:returns:         The file's name, e.g. ``vhdl-graph-<hash>.png``.
-		"""
-		content = self["png"]
-		name =    f"vhdl-graph-{sha1(content, usedforsecurity=False).hexdigest()}.png"
-		if not (path := directory / name).exists():
-			directory.mkdir(parents=True, exist_ok=True)
-			with path.open("wb") as file:
-				file.write(content)
-
-		return name
-
-
-@export
-def html_visit_GraphNode(translator: HTML5Translator, node: GraphNode) -> None:
-	"""
-	Write a graph's picture in HTML, completely: the inline SVG image - or an ``img`` element of the PNG image, written
-	into the image directory - in a ``div`` of the classes ``vhdl`` and ``vhdl-graph``.
-
-	A picture wider than the page's content scrolls horizontally instead of overflowing it.
-
-	:param translator: The HTML translator writing the document.
-	:param node:       The graph's node.
-	:raises SkipNode:  Always, so the node's text isn't written.
-	"""
-	translator.body.append(translator.starttag(node, "div", style="overflow-x: auto;"))
-	if node["png"] is None:
-		translator.body.append(node["svg"])
-	else:
-		builder = translator.builder
-		name =    node.WriteImage(Path(builder.outdir) / builder.imagedir)
-		translator.body.append(
-			f"<img src=\"{posixJoin(builder.imgpath, name)}\" alt=\"{escape(node['alt'])}\" "
-			f"style=\"width: {node['width']:g}pt;\" />\n"
-		)
-
-	translator.body.append("</div>\n")
-
-	raise nodes.SkipNode
-
-
-@export
-def latex_visit_GraphNode(translator: LaTeXTranslator, node: GraphNode) -> None:
-	"""
-	Write a graph's picture in LaTeX, completely: the ``tikzpicture`` - or the PNG image, written into the output
-	directory - as a paragraph of its own.
-
-	A picture wider than the line is scaled down to the line width, a picture higher than the page to 85 % of the page's
-	height; a smaller one keeps its size. Format ``svg`` is warned about, as LaTeX can't draw SVG.
-
-	:param translator: The LaTeX translator writing the document.
-	:param node:       The graph's node.
-	:raises SkipNode:  Always, so the node's text isn't written.
-	"""
-	if node["format"] == ImageFormat.SVG:
-		_logger.warning(
-			"LaTeX can't draw a graph as SVG: drawn as TikZ picture. Use format 'auto' or 'vector'.",
-			location=node, type="vhdl", subtype="graph"
-		)
-
-	translator.body.append(f"\n\n{translator.hypertarget_to(node)}")
-	if node["png"] is None:
-		width =  "\\ifdim\\width>\\linewidth\\linewidth\\else\\width\\fi"
-		height = "\\ifdim\\totalheight>0.85\\vsize 0.85\\vsize\\else\\totalheight\\fi"
-		translator.body.append(
-			f"\\resizebox*{{!}}{{{height}}}{{\\resizebox{{{width}}}{{!}}{{%\n{node['tikz']}%\n}}}}\n\n"
-		)
-	else:
-		name = node.WriteImage(Path(translator.builder.outdir))
-		translator.body.append(f"\\sphinxincludegraphics{{{name}}}\n\n")
-
-	raise nodes.SkipNode
 
 
 @export
@@ -174,19 +74,14 @@ class GraphDirective(VHDLDirective):
 	Option ``:add-library-names:`` - default: ``vhdl_add_library_names`` - names a design unit with its library. Option
 	``:legend:`` draws a legend of the kinds' colors.
 
-	In LaTeX, a wide picture is put on a landscape page, by pyTooling.Sphinx' :class:`~pyTooling.Sphinx.Node.Landscape`:
-	if it had to be scaled below :attr:`_MINIMUM_SCALE` to fit a line, or with option ``:landscape:``;
+	In LaTeX, a wide picture is put on a landscape page, see
+	:class:`~pyTooling.Sphinx.Drawing.PutDrawingsOnLandscapePages`. Option ``:landscape:`` puts any picture there, and
 	``:no-landscape:`` keeps it on the page.
-
-	A derived class names the graph, its title and the layout direction by default, and finds the start vertex.
 	"""
 
 	_GRAPH:     ClassVar[str]              #: Name of the property of :class:`~pyVHDLModel.Design` holding the graph.
 	_TITLE:     ClassVar[str]              #: Title of the graph, the start of the picture's alternative text.
 	_DIRECTION: ClassVar[LayoutDirection]  #: The layout direction by default.
-
-	_TEXT_WIDTH:    ClassVar[float] = 450.0  #: Width of a line in LaTeX in points, on A4 paper with Sphinx' margins.
-	_MINIMUM_SCALE: ClassVar[float] = 0.6    #: Smallest factor a picture is scaled down by before it gets a landscape page.
 
 	_DIRECTIONS: ClassVar[dict[str, LayoutDirection]] = {
 		"top-to-bottom": LayoutDirection.TopToBottom,
@@ -237,7 +132,7 @@ class GraphDirective(VHDLDirective):
 		"follow":               FollowEdges.Parse,
 		"libraries":            _ParseNames,
 		"direction":            _ParseDirection,
-		"format":               ImageFormat.Parse,
+		"format":               DrawingFormat.Parse,
 		"alt":                  directives.unchanged,
 		"caption":              directives.unchanged,
 		"name":                 directives.unchanged,
@@ -293,7 +188,7 @@ class GraphDirective(VHDLDirective):
 			direction=self.options.get("direction", self._DIRECTION),
 			label=partial(vertexLabel, addLibraryName=self._AddLibraryNames())
 		).Compute(graph, portion)
-		node, size = self._Node(layout, designName)
+		node = self._Node(layout, designName)
 		self.set_source_info(node)
 
 		picture:  nodes.Element = node
@@ -305,36 +200,8 @@ class GraphDirective(VHDLDirective):
 			self.set_source_info(picture)
 
 		self.add_name(picture)
-		if self._IsLandscape(*size):
-			picture = Landscape("", picture)
 
 		return [picture, *messages]
-
-	def _IsLandscape(self, width: float, height: float) -> bool:
-		"""
-		Return whether LaTeX puts the picture on a landscape page.
-
-		It does with option ``:landscape:``, else not with ``:no-landscape:``, else if the picture is wider than high, and
-		had to be scaled below :attr:`_MINIMUM_SCALE` to fit a line. The landscape page needs the extension
-		``pyTooling.Sphinx``; without it, option ``:landscape:`` is warned about.
-
-		:param width:  The picture's width in points.
-		:param height: The picture's height in points.
-		:returns:      ``True``, if the picture is put on a landscape page.
-		"""
-		if "landscape" in self.options:
-			if not is_node_registered(Landscape):
-				_logger.warning(
-					f"{self.directiveName}: Option ':landscape:' is ignored: extension 'pyTooling.Sphinx' isn't loaded.",
-					location=self.get_location(), type=self._WARNING_TYPE, subtype="graph"
-				)
-				return False
-
-			return True
-		elif "no-landscape" in self.options:
-			return False
-
-		return width > height and self._TEXT_WIDTH / width < self._MINIMUM_SCALE and is_node_registered(Landscape)
 
 	def _AddLibraryNames(self) -> bool:
 		"""
@@ -446,38 +313,18 @@ class GraphDirective(VHDLDirective):
 
 		return [graph.GetVertexByID(identifier) for identifier in identifiers if graph.ContainsVertexByID(identifier)]
 
-	def _Node(self, layout: GraphLayout, designName: Nullable[str]) -> tuple[GraphNode, tuple[float, float]]:
+	def _Node(self, layout: GraphLayout, designName: Nullable[str]) -> Drawing:
 		"""
-		Render the layout as SVG and TikZ picture - and as PNG image for a raster image -, and create the picture's node.
-
-		Without matplotlib - the extra ``diagram`` -, a PNG image is warned about and replaced by the vector picture.
+		Draw the layout, and create the picture's node.
 
 		:param layout:     The layout.
 		:param designName: The design's name, for the alternative text.
-		:returns:          A 2-tuple consisting of:
-
-		                   * The node.
-		                   * The picture's width and height in points.
+		:returns:          The node, whose text lists the vertices and edges.
 		"""
 		if (alt := self.options.get("alt", None)) is None:
 			alt = f"{self._TITLE} of design {designName}"
 			if len(self.arguments) == 1:
 				alt += f", from {self.arguments[0].strip()}"
-
-		canvas =      DesignGraphBuilder().BuildWithLegend(layout, self.options.get("legend", LegendPosition.Hidden))
-		imageFormat = self.options.get("format", ImageFormat.DEFAULT)
-		png =         None
-		if imageFormat is ImageFormat.Raster or imageFormat is ImageFormat.PNG:
-			from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
-
-			try:
-				png = MatplotlibRenderer(canvas).Render(MatplotlibFormat.PNG)
-			except MissingDependencyError:
-				_logger.warning(
-					f"{self.directiveName}: Drawn as vector picture, as matplotlib isn't installed: install the extra "
-					"'VHDLDomain[diagram]'.",
-					location=self.get_location(), type=self._WARNING_TYPE, subtype="graph"
-				)
 
 		labels = {placement.Vertex: placement.Label for placement in layout.Placements}
 		lines =  []
@@ -487,19 +334,21 @@ class GraphDirective(VHDLDirective):
 				if layout.ContainsVertex(destination := edge.Destination):
 					lines.append(f"  -> {labels[destination]}")
 
-		text = "\n".join(lines)
-		node = GraphNode(
-			text, text,
-			svg=SVGRenderer(canvas, title=alt).Render(),
-			tikz=TikZRenderer(canvas).Render(),
-			png=png,
-			format=str(imageFormat),
-			alt=alt,
-			width=canvas.Size.Width,
+		node = Drawing.FromCanvas(
+			DesignGraphBuilder().BuildWithLegend(layout, self.options.get("legend", LegendPosition.Hidden)),
+			self.options.get("format", DrawingFormat.DEFAULT),
+			alt,
+			location=self.get_location(),
+			cacheDirectory=Path(self.env.doctreedir),
+			text="\n".join(lines),
 			classes=["vhdl", "vhdl-graph"]
 		)
+		if "landscape" in self.options:
+			node["landscape"] = True
+		elif "no-landscape" in self.options:
+			node["landscape"] = False
 
-		return node, (canvas.Size.Width, canvas.Size.Height)
+		return node
 
 
 @export

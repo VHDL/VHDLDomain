@@ -57,6 +57,7 @@ from pyTooling.Decorators           import export
 from pyTooling.Graph                import Vertex
 from pyTooling.Graph.Layout         import GraphLayout, VertexPlacement
 from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+from pyTooling.Sphinx.Drawing       import LegendPosition
 
 from pyVHDLModel                    import DependencyGraphEdgeKind, DependencyGraphVertexKind
 
@@ -75,42 +76,6 @@ class FollowEdges(StringEnum):
 	Both =    "both"     #: Both directions.
 
 	DEFAULT = Uses       #: Without a value, the edges are followed to what the start uses.
-
-
-@export
-class ImageFormat(StringEnum):
-	"""
-	The format of a graph's picture, as option ``:format:`` states it.
-
-	The values are those of pyTooling.Sphinx' :class:`~pyTooling.Sphinx.Shields.ShieldFormat`.
-	"""
-
-	Auto =   "auto"    #: The domain chooses the format: ``vector``.
-	Vector = "vector"  #: A vector picture: inline SVG in HTML, a TikZ picture in LaTeX.
-	Raster = "raster"  #: A raster image: PNG, in HTML and LaTeX.
-	SVG =    "svg"     #: Inline SVG in HTML. LaTeX can't draw SVG: it's warned about, and drawn as TikZ picture.
-	PNG =    "png"     #: A PNG image, drawn by matplotlib.
-
-	DEFAULT = Auto     #: Without a value, the domain chooses the format.
-
-
-@export
-class LegendPosition(StringEnum):
-	"""
-	Where a legend of the kinds' colors is drawn in a graph's picture, as option ``:legend:`` states it.
-
-	A legend in a corner is drawn in the picture's corner, if no box and no edge is there, otherwise beside the graph.
-	"""
-
-	Hidden =      "none"          #: No legend.
-	Top =         "top"           #: Above the graph, in rows.
-	Bottom =      "bottom"        #: Below the graph, in rows.
-	TopLeft =     "top-left"      #: In the top left corner, or left of the graph.
-	TopRight =    "top-right"     #: In the top right corner, or right of the graph.
-	BottomLeft =  "bottom-left"   #: In the bottom left corner, or left of the graph.
-	BottomRight = "bottom-right"  #: In the bottom right corner, or right of the graph.
-
-	DEFAULT =     Bottom          #: An option without a value draws the legend below the graph.
 
 
 @export

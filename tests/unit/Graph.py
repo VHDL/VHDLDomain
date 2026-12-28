@@ -41,7 +41,7 @@ from pyTooling.Cartesian2D.Groups   import Canvas2D
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import GraphLayout
 from pyTooling.Graph.Layout.Layered import LayeredLayout
-from pyTooling.Sphinx.Shields       import ShieldFormat
+from pyTooling.Sphinx.Drawing       import LegendPosition
 from pyTooling.Testing              import Testcase
 
 from pyVHDLModel                    import Design, DependencyGraphVertexKind, Document
@@ -53,8 +53,7 @@ from pyVHDLModel.Symbol             import AllPackageMembersReferenceSymbol, Com
                                            EntityInstantiationSymbol, EntitySymbol, LibraryReferenceSymbol, \
                                            PackageSymbol
 
-from VHDLDomain.Graph               import DesignGraphBuilder, FollowEdges, ImageFormat, LegendPosition, \
-                                           declaringVertex, selectPortion, vertexLabel
+from VHDLDomain.Graph               import DesignGraphBuilder, FollowEdges, declaringVertex, selectPortion, vertexLabel
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -320,17 +319,6 @@ class Options(Testcase):
 		self.assertIs(FollowEdges.Uses, FollowEdges.Parse(None))
 		self.assertIs(FollowEdges.UsedBy, FollowEdges.Parse("used-by"))
 		self.assertIs(FollowEdges.Both, FollowEdges.Parse("both"))
-
-	def test_ImageFormat(self) -> None:
-		"""The values are those of pyTooling.Sphinx' badges."""
-		self.assertIs(ImageFormat.Auto, ImageFormat.Parse(None))
-		self.assertIs(ImageFormat.PNG, ImageFormat.Parse("png"))
-		self.assertEqual({member.value for member in ShieldFormat}, {member.value for member in ImageFormat})
-
-	def test_LegendPosition(self) -> None:
-		self.assertIs(LegendPosition.Bottom, LegendPosition.Parse(None))
-		self.assertIs(LegendPosition.Hidden, LegendPosition.Parse("none"))
-		self.assertIs(LegendPosition.TopRight, LegendPosition.Parse("top-right"))
 
 
 class Builder(Testcase):

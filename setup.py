@@ -45,7 +45,7 @@ packageInformationFile = Path(f"{packageDirectory}/__init__.py")
 
 additionalRequirements = {
 	"diagram":  ["matplotlib >= 3.10"],
-	"markdown": ["pyTooling.Sphinx[markdown] ~= 1.3"],
+	"markdown": ["pyTooling.Sphinx[markdown] ~= 1.4"],
 }
 
 with WarningCollector() as warnings:

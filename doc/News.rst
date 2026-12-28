@@ -13,7 +13,8 @@ Version 0.4.0 (2026)
 
    .. rubric:: Changes
 
-   * pyVHDLModel 0.48 is required.
+   * pyVHDLModel 0.48 and pyTooling.Sphinx 1.4 are required.
+   * VHDLDomain loads the extension ``pyTooling.Sphinx`` itself. :file:`conf.py` may still list it.
    * ``vhdl:package`` describes mode view declarations (VHDL-2019) with their elements; new role ``:vhdl:view:`` and
      new index ``vhdl-views``. The mode view of a port, a parameter or an element of a mode view refers to the
      description.
@@ -47,7 +48,7 @@ Version 0.4.0 (2026)
    * The published documentation shows the StopWatch example: the documentation job installs pyGHDL from PyPI,
      which reads it.
    * The documentation reads the StopWatch example with a nightly build of pyGHDL, which requires pyVHDLModel 0.48.
-   * The documentation is built with pyTooling.Sphinx 1.2: the dependency tables read the license overrides shared by
+   * The documentation is built with pyTooling.Sphinx 1.4: the dependency tables read the license overrides shared by
      every repository (:gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`); they state every package
      :file:`doc/Dependency.PackageOverrides.yaml` named, so the file is removed.
    * The StopWatch example's graphs, drawn by the new graph directives.
