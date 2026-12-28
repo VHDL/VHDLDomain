@@ -171,6 +171,10 @@ vhdl:package
       * - Component
         - The field *Entity*, referring to the entity of the same name in the package's library, if pyVHDLModel bound
           the component to it, and the fields *Generics* and *Ports*, as an entity's.
+      * - Mode view
+        - The subtype the mode view (VHDL-2019) applies to and the field *Elements*: per element its mode, or the mode
+          view it is declared with, e.g. ``view Source``. Reading VHDL-2019 needs the key ``version`` in
+          :ref:`CONFIG/designs`.
       * - Function, procedure
         - The parameters - with their mode, if the declaration gives one, and their default values - and a function's
           return type. If a parameter is documented, the field *Parameters*. A generic subprogram (VHDL-2008) names its
@@ -198,9 +202,9 @@ vhdl:package
       .. vhdl:package:: lib_Utilities.Utilities_pkg
 
    Refer to its declarations by ``:vhdl:type:`Utilities_pkg.freq```, ``:vhdl:const:`IS_SIMULATION```,
-   ``:vhdl:comp:`Debouncer``` or ``:vhdl:func:`to_index(natural, positive)```. A subprogram's qualified name ends in its
-   signature, the type marks of its parameters, so overloads are told apart. A component's generics and ports are no
-   objects of the domain: ``:vhdl:port:`Debouncer.Clock``` refers to the entity's port.
+   ``:vhdl:comp:`Debouncer```, ``:vhdl:view:`Source``` or ``:vhdl:func:`to_index(natural, positive)```. A subprogram's
+   qualified name ends in its signature, the type marks of its parameters, so overloads are told apart. A component's
+   generics and ports are no objects of the domain: ``:vhdl:port:`Debouncer.Clock``` refers to the entity's port.
 
 
 .. _DIR/context:

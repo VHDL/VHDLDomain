@@ -50,8 +50,8 @@ design, a library or a design unit from the model, and a role refers to what a d
   ``vhdl:configuration``, ``vhdl:symbol``
 * Roles: ``:vhdl:design:``, ``:vhdl:lib:``, ``:vhdl:ctx:``, ``:vhdl:ent:``, ``:vhdl:arch:``, ``:vhdl:pack:``,
   ``:vhdl:config:``, ``:vhdl:type:``, ``:vhdl:const:``, ``:vhdl:sig:``, ``:vhdl:var:``, ``:vhdl:comp:``,
-  ``:vhdl:func:``, ``:vhdl:proc:``, ``:vhdl:generic:``, ``:vhdl:port:``
-* Indices: ``vhdl-entities``, ``vhdl-packages``, ``vhdl-subprograms``, ``vhdl-types``
+  ``:vhdl:view:``, ``:vhdl:func:``, ``:vhdl:proc:``, ``:vhdl:generic:``, ``:vhdl:port:``
+* Indices: ``vhdl-entities``, ``vhdl-packages``, ``vhdl-subprograms``, ``vhdl-types``, ``vhdl-views``
 * Configuration values ``vhdl_designs``, ``vhdl_architectures``, ``vhdl_architecture_descriptions``,
   ``vhdl_reference_popups``, ``vhdl_style``, ``vhdl_add_library_names``, ``vhdl_undoc_members``, ``vhdl_doc_syntax``
 * Node :class:`~VHDLDomain.Symbol.Directive.SymbolNode` with visitors for HTML and LaTeX, and LaTeX package ``tikz``
@@ -110,7 +110,7 @@ from VHDLDomain.DesignUnit       import ArchitectureDescriptions, ArchitectureLi
 from VHDLDomain.Directive        import DesignDirective, LibraryDirective
 from VHDLDomain.Documentation    import DocumentationSyntax
 from VHDLDomain.Frontend         import DesignConfiguration, VHDLDomainException
-from VHDLDomain.Index            import EntityIndex, PackageIndex, SubprogramIndex, TypeIndex
+from VHDLDomain.Index            import EntityIndex, ModeViewIndex, PackageIndex, SubprogramIndex, TypeIndex
 from VHDLDomain.Pages            import DesignPages
 from VHDLDomain.Popup            import PopupNode, PopupReferenceNode, html_depart_PopupNode, html_visit_PopupNode, \
                                         html_visit_PopupReferenceNode, installStylesheet
@@ -137,6 +137,7 @@ OBJECT_TYPES: dict[str, str] = {
 	"signal":        "signal",
 	"variable":      "shared variable",
 	"component":     "component",
+	"view":          "mode view",
 	"function":      "function",
 	"procedure":     "procedure",
 	"generic":       "generic",
@@ -157,6 +158,7 @@ ROLES: dict[str, tuple[str, ...]] = {
 	"sig":     ("signal", ),
 	"var":     ("variable", ),
 	"comp":    ("component", ),
+	"view":    ("view", ),
 	"func":    ("function", ),
 	"proc":    ("procedure", ),
 	"generic": ("generic", ),
@@ -253,6 +255,7 @@ class VHDLDomain(Domain):
 		PackageIndex,
 		SubprogramIndex,
 		TypeIndex,
+		ModeViewIndex,
 	]  #: The indices, each a page ``vhdl-<name>``, e.g. ``vhdl-entities``.
 
 	dangling_warnings: ClassVar[dict[str, str]] = {
