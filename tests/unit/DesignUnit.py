@@ -63,7 +63,7 @@ CONF = dedent("""\
 	from pyVHDLModel.Interface     import ParameterVariableInterfaceItem, PortSimpleSignalInterfaceItem
 	from pyVHDLModel.Name          import SimpleName
 	from pyVHDLModel.Object        import Constant, DeferredConstant, SharedVariable, Signal
-	from pyVHDLModel.Subprogram    import Function, Procedure
+	from pyVHDLModel.Subprogram    import FunctionDeclaration, ProcedureDeclaration
 	from pyVHDLModel.Symbol        import ConstrainedArraySubtypeSymbol, EntitySymbol, LibraryReferenceSymbol
 	from pyVHDLModel.Symbol        import PossibleReference, SimpleSubtypeSymbol, Symbol
 	from pyVHDLModel.Type          import EnumeratedType, EnumerationLiteral, PhysicalType, PhysicalUnit, ProtectedType
@@ -117,15 +117,17 @@ CONF = dedent("""\
 				Subtype("T_SMALL", subtype("natural")),
 				Constant(("C_ONE", "C_UNO"), subtype("natural"), IntegerLiteral(1), documentation="-- One."),
 				DeferredConstant(("C_LATE", ), subtype("boolean"), documentation="-- Set by the body."),
-				Function("to_index", subtype("natural"), parameterItems=[
+				FunctionDeclaration("to_index", subtype("natural"), parameterItems=[
 					ParameterConstantInterfaceItem(("value", ), Mode.In, subtype("natural"))
 				]),
-				Function("to_index", subtype("natural"), parameterItems=[
+				FunctionDeclaration("to_index", subtype("natural"), parameterItems=[
 					ParameterConstantInterfaceItem(("value", ), Mode.In, subtype("unsigned")),
 					ParameterConstantInterfaceItem(("low", "high"), Mode.In, subtype("positive"))
 				]),
-				Function("random", subtype("T_SMALL"), isPure=False),
-				Procedure("reset", parameterItems=[ParameterConstantInterfaceItem(("value", ), Mode.In, subtype("natural"))]),
+				FunctionDeclaration("random", subtype("T_SMALL"), isPure=False),
+				ProcedureDeclaration("reset", parameterItems=[
+					ParameterConstantInterfaceItem(("value", ), Mode.In, subtype("natural"))
+				]),
 				RecordType(
 					"T_PAIR",
 					[RecordTypeElement(("Low", "High"), subtype("natural"), documentation="-- The bounds.")],
@@ -147,18 +149,18 @@ CONF = dedent("""\
 					],
 					documentation="-- An adder."
 				),
-				Function("clip", subtype("natural"), parameterItems=[
+				FunctionDeclaration("clip", subtype("natural"), parameterItems=[
 					ParameterConstantInterfaceItem(
 						("value", ), Mode.Default, subtype("natural"), IntegerLiteral(0), documentation="-- The value."
 					)
 				]),
-				Procedure(
+				ProcedureDeclaration(
 					"swap",
 					genericItems=[GenericTypeInterfaceItem("T_VALUE", documentation="-- The values' type.")],
 					parameterItems=[ParameterVariableInterfaceItem(("A", "B"), Mode.InOut, subtype("T_VALUE"))],
 					documentation="-- Swap two values."
 				),
-				Function(
+				FunctionDeclaration(
 					"maximum", subtype("T_VALUE"),
 					genericItems=[
 						GenericTypeInterfaceItem("T_VALUE"), GenericFunctionInterfaceItem("<", subtype("boolean"))
@@ -168,12 +170,12 @@ CONF = dedent("""\
 				ProtectedType(
 					"T_COUNTER",
 					[
-						Procedure(
+						ProcedureDeclaration(
 							"Increment",
 							parameterItems=[ParameterConstantInterfaceItem(("Count", ), Mode.Default, subtype("positive"))],
 							documentation="-- Add to the counter."
 						),
-						Function("Value", subtype("natural"), isPure=False, documentation="-- The counter's value."),
+						FunctionDeclaration("Value", subtype("natural"), isPure=False, documentation="-- The counter's value."),
 					],
 					documentation="-- A counter."
 				),
@@ -799,13 +801,83 @@ class LibraryNames(DesignUnitProject):
 		self.assertIn('<span class="sig-name descname"><span class="pre">rtl</span></span>', html)
 
 
+class ModeViews(DesignUnitProject):
+	"""Entity ``Bridge`` with ports, and package ``Streams`` with procedures' parameters, declared with a mode view."""
+
+	_CONF: ClassVar[str] = CONF.replace(
+		"from pyVHDLModel.Name          import SimpleName\n",
+		dedent("""\
+			from pyVHDLModel.Interface     import ParameterArrayViewSignalInterfaceItem
+			from pyVHDLModel.Interface     import ParameterRecordViewSignalInterfaceItem
+			from pyVHDLModel.Interface     import PortArrayViewSignalInterfaceItem, PortRecordViewSignalInterfaceItem
+			from pyVHDLModel.Name          import SimpleName
+			from pyVHDLModel.Symbol        import ModeViewSymbol
+		""")
+	).replace(
+		"def demo():\n",
+		dedent("""\
+			def view(name):
+				return ModeViewSymbol(SimpleName(name))
+
+
+			def demo():
+		""")
+	).replace(
+		"""	document._AddDesignUnit(Entity("Adder"))\n""",
+		"""	document._AddDesignUnit(Entity("Adder"))
+	document._AddDesignUnit(Entity("Bridge", portItems=[
+		PortRecordViewSignalInterfaceItem(("A", "B"), view("Source")),
+		PortRecordViewSignalInterfaceItem(("C", ), view("Source"), subtype("T_STREAM"), documentation="-- Stream."),
+		PortArrayViewSignalInterfaceItem(("D", ), view("Source"), subtype("T_STREAMS")),
+	]))
+	document._AddDesignUnit(Package("Streams", declaredItems=[
+		RecordType("T_STREAM", [RecordTypeElement(("Data", ), subtype("bit"))]),
+		ProcedureDeclaration("send", parameterItems=[
+			ParameterRecordViewSignalInterfaceItem(("S", ), view("Source"), subtype("T_STREAM"), documentation="-- Stream.")
+		]),
+		ProcedureDeclaration("sendAll", parameterItems=[
+			ParameterArrayViewSignalInterfaceItem(("S", ), view("Source"), subtype("T_STREAMS"), documentation="-- Streams.")
+		]),
+	]))\n"""
+	)  #: The project's :file:`conf.py`.
+
+	def test_Ports(self) -> None:
+		"""A port shows its mode view; the name is in parentheses, if the mode view applies to an array's elements."""
+		self._page(".. vhdl:entity:: Bridge\n")
+
+		self.assertEqual([], self._warningLines())
+		html = self._html("page")
+		for text in (
+			"<strong>A, B</strong> : <em>view Source</em></p>",
+			"<strong>C</strong> : <em>view Source of T_STREAM</em> – Stream.</p>",
+			"<strong>D</strong> : <em>view (Source) of T_STREAMS</em></p>",
+		):
+			with self.subTest(text=text):
+				self.assertIn(text, html)
+
+	def test_Parameters(self) -> None:
+		"""A parameter shows its mode view, in the subprogram's signature and in the field *Parameters*."""
+		self._page(".. vhdl:package:: Streams\n")
+
+		self.assertEqual([], self._warningLines())
+		html = self._html("page")
+		for text in (
+			'<span class="pre">view</span> <span class="pre">(Source)</span> <span class="pre">of</span> '
+			'<span class="pre">T_STREAMS</span></em>',
+			"<strong>S</strong> : <em>view (Source) of T_STREAMS</em> – Streams.</p>",
+			'<strong>S</strong> : <em>view Source of <span class="vhdl-popup-anchor">',
+		):
+			with self.subTest(text=text):
+				self.assertIn(text, html)
+
+
 class UndocumentedMembers(DesignUnitProject):
 	"""Package ``Utilities`` with an undocumented method ``Reset`` of the protected type ``T_COUNTER``."""
 
 	_CONF: ClassVar[str] = CONF.replace(
-		"""Function("Value", subtype("natural"), isPure=False, documentation="-- The counter's value."),""",
-		"""Function("Value", subtype("natural"), isPure=False, documentation="-- The counter's value."),
-						Procedure("Reset"),"""
+		"""FunctionDeclaration("Value", subtype("natural"), isPure=False, documentation="-- The counter's value."),""",
+		"""FunctionDeclaration("Value", subtype("natural"), isPure=False, documentation="-- The counter's value."),
+						ProcedureDeclaration("Reset"),"""
 	)  #: The project's :file:`conf.py`.
 
 	_DOCUMENTED: ClassVar[set[tuple[str, str]]] = {
