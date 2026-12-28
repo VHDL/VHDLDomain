@@ -427,9 +427,9 @@ class DesignGraphBuilder(CanvasBuilder):
 		              * The legend's width, with the margin on both sides.
 		              * The legend's height, with the margin on both sides.
 		"""
-		size =      font.Size
-		boxWidth =  1.6 * size
-		rowHeight = 1.8 * size
+		size =        font.Size
+		boxWidth =    1.6 * size
+		rowHeight =   1.8 * size
 		x =           self._margin
 		y =           self._margin
 		legendWidth = 0.0
