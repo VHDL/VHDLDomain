@@ -441,8 +441,9 @@ its kind:
      - ``Counter.vhdl``
 
 Lines, box outlines and the labels of boxes without color are drawn in the text color of the page, so a picture fits a
-light and a dark theme alike. A picture describes no object of the domain: it has no target and no index entry. The
-:ref:`StopWatch example <EX/StopWatch/graphs>` shows each directive's pictures.
+light and a dark theme alike. Option ``legend`` draws a legend of the colors. A picture describes no object of the
+domain: it has no target and no index entry. The :ref:`StopWatch example <EX/StopWatch/graphs>` shows each directive's
+pictures.
 
 
 .. _DIR/graphs/portion:
@@ -487,12 +488,37 @@ Every graph directive takes these options:
    The direction the edges point in, from layer to layer. Default: ``top-to-bottom``; ``bottom-to-top`` for
    ``vhdl:compile-order-graph``.
 
-.. rst:directive:option:: format: svg | png
+.. rst:directive:option:: format: auto | vector | raster | svg | png
    :noindex:
 
-   The picture's format: ``svg`` is a vector picture, inline SVG in HTML and a TikZ picture in LaTeX; ``png`` is a PNG
-   image in both, drawn by :term:`matplotlib` - installed by the extra ``diagram``; without it, the picture is a vector
-   picture and warned about. Default: ``svg``.
+   The picture's format, named as the formats of pyTooling.Sphinx' badges. Default: ``auto``.
+
+   ``auto``, ``vector``
+      A vector picture: inline SVG in HTML, a TikZ picture in LaTeX.
+   ``raster``, ``png``
+      A PNG image in both, drawn by :term:`matplotlib` - installed by the extra ``diagram``; without it, the picture is
+      a vector picture and warned about.
+   ``svg``
+      Inline SVG in HTML. LaTeX can't draw SVG: the picture is warned about, and drawn as TikZ picture.
+
+.. rst:directive:option:: legend: none | top | bottom | top-left | top-right | bottom-left | bottom-right
+   :noindex:
+
+   Draw a legend of the colors, listing the kinds drawn: above or below the graph in rows, or in a corner of the
+   picture as a column. If a box or an edge is in the corner, the legend is drawn beside the graph, aligned to its top
+   or bottom. Without a value, the option means ``bottom``. Default: ``none``.
+
+.. rst:directive:option:: landscape
+   :noindex:
+
+   Put the picture on a landscape page in LaTeX, by the extension ``pyTooling.Sphinx``; without it, the option is warned
+   about. Without this option, a picture gets a landscape page, if it's wider than high, and had to be scaled below 60 %
+   to fit a line of an A4 page.
+
+.. rst:directive:option:: no-landscape
+   :noindex:
+
+   Keep a wide picture on the page, scaled down to the line width. ``landscape`` wins over it.
 
 .. rst:directive:option:: add-library-names
    :noindex:
@@ -600,7 +626,8 @@ HTML
    picture wider than the page's content scrolls horizontally.
 
 LaTeX
-   A TikZ picture, or the PNG image; a picture wider than the line is scaled down to the line width.
+   A TikZ picture, or the PNG image; a picture wider than the line is scaled down to the line width, a picture higher
+   than the page to 85 % of the page's height. A wide picture gets a landscape page.
 
 Other builders, e.g. text
    A listing of the graph: a line per vertex, followed by a line per edge to a vertex drawn.

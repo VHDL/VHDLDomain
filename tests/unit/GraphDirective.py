@@ -94,6 +94,14 @@ class GraphProject(Project):
 		self._build({"page": f"{HEAD}{body}"}, builder="text", **config)
 		return (self._path / "build" / "text" / "page.txt").read_text(encoding="utf-8").removeprefix("Page\n****\n\n")
 
+	def _tex(self) -> str:
+		"""
+		Return the document LaTeX builder wrote.
+
+		:returns: The document's LaTeX source text.
+		"""
+		return next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
+
 
 class Hierarchy(GraphProject):
 	def test_All(self) -> None:
@@ -426,7 +434,7 @@ class Visitors(GraphProject):
 		self._build({"page": f"{HEAD}.. vhdl:hierarchy-graph::\n"}, builder="latex")
 
 		self.assertEqual([], self._warningLines())
-		tex = next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
+		tex = self._tex()
 		self.assertIn(
 			"\\resizebox{\\ifdim\\width>\\linewidth\\linewidth\\else\\width\\fi}{!}{%\n\\begin{tikzpicture}[x=1pt, y=1pt]",
 			tex
@@ -439,7 +447,7 @@ class Visitors(GraphProject):
 		self._build({"page": f"{HEAD}.. vhdl:hierarchy-graph::\n   :format: png\n"}, builder="latex")
 
 		self.assertEqual([], self._warningLines())
-		tex = next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
+		tex = self._tex()
 		self.assertIsNotNone(match := search(r"\\sphinxincludegraphics\{(vhdl-graph-[0-9a-f]{40}\.png)\}", tex))
 		self.assertTrue((self._path / "build" / "latex" / match[1]).exists())
 		self.assertNotIn("tikzpicture", tex)
@@ -456,6 +464,110 @@ class Visitors(GraphProject):
 		for index in range(8):
 			with self.subTest(page=index):
 				self.assertIn(">lib_A.Leaf(rtl)</text>", self._html(f"page{index}"))
+
+
+class Formats(GraphProject):
+	def test_Vector(self) -> None:
+		"""``auto``, ``vector`` and ``svg`` are inline SVG in HTML."""
+		for imageFormat in ("auto", "vector", "svg"):
+			with self.subTest(format=imageFormat):
+				self._build({"page": f"{HEAD}.. vhdl:hierarchy-graph::\n   :format: {imageFormat}\n"})
+
+				self.assertEqual([], self._warningLines())
+				self.assertIn("<svg", self._html("page"))
+
+	@skipUnless(matplotlibIsInstalled, "matplotlib isn't installed.")
+	def test_Raster(self) -> None:
+		self._build({"page": f"{HEAD}.. vhdl:hierarchy-graph::\n   :format: raster\n"})
+
+		self.assertEqual([], self._warningLines())
+		self.assertIn('<img src="_images/vhdl-graph-', self._html("page"))
+
+	def test_LaTeX_SVG(self) -> None:
+		"""LaTeX can't draw SVG: the picture is warned about, and drawn as TikZ picture."""
+		self._build({"page": f"{HEAD}.. vhdl:hierarchy-graph::\n   :format: svg\n"}, builder="latex")
+
+		self.assertEqual(
+			[
+				"/src/page.rst:6: WARNING: LaTeX can't draw a graph as SVG: drawn as TikZ picture. Use format 'auto' or "
+				"'vector'. [vhdl.graph]"
+			],
+			self._warningLines()
+		)
+		self.assertIn("\\begin{tikzpicture}", self._tex())
+
+
+class Legend(GraphProject):
+	def test_Legend(self) -> None:
+		self._build({"page": f"{HEAD}.. vhdl:hierarchy-graph::\n   :legend: top-right\n"})
+
+		self.assertEqual([], self._warningLines())
+		html = self._html("page")
+		self.assertIn(">Entity</text>", html)
+		self.assertIn(">Architecture</text>", html)
+
+	def test_Default(self) -> None:
+		self._build({"page": f"{HEAD}.. vhdl:hierarchy-graph::\n"})
+
+		self.assertNotIn(">Entity</text>", self._html("page"))
+
+
+class LandscapePage(GraphProject):
+	"""Design ``Demo`` with the extension ``pyTooling.Sphinx``, whose container LaTeX puts on a landscape page."""
+
+	#: The project's :file:`conf.py`.
+	_CONF: ClassVar[str] = CONF.replace('["VHDLDomain"]', '["VHDLDomain", "pyTooling.Sphinx"]')
+
+	def _isLandscape(self, options: str = "", textWidth: float = 450.0) -> bool:
+		"""
+		Build the hierarchy graph from left to right, and return whether LaTeX puts it on a landscape page.
+
+		:param options:   Optional, further options of the directive. Default: ``""``, none.
+		:param textWidth: Optional, width of a line in points. Default: ``450.0``.
+		:returns:         ``True``, if the picture is on a landscape page.
+		"""
+		with patch("VHDLDomain.Graph.Directive.GraphDirective._TEXT_WIDTH", textWidth):
+			self._build(
+				{"page": f"{HEAD}.. vhdl:hierarchy-graph::\n   :direction: left-to-right\n{options}"}, builder="latex"
+			)
+
+		self.assertEqual([], self._warningLines())
+		return "\\begin{landscape}" in self._tex()
+
+	def test_Automatic(self) -> None:
+		"""A picture gets a landscape page, if it had to be scaled below 60 % to fit a line."""
+		self.assertFalse(self._isLandscape())
+		self.assertTrue(self._isLandscape(textWidth=100.0))
+
+	def test_Options(self) -> None:
+		"""The options override the automatism; ``:landscape:`` wins."""
+		self.assertTrue(self._isLandscape("   :landscape:\n"))
+		self.assertFalse(self._isLandscape("   :no-landscape:\n", textWidth=100.0))
+		self.assertTrue(self._isLandscape("   :no-landscape:\n   :landscape:\n"))
+
+	def test_Caption(self) -> None:
+		"""The figure is on the landscape page."""
+		self.assertTrue(self._isLandscape("   :landscape:\n   :caption: The hierarchy.\n"))
+
+		tex = self._tex()
+		self.assertLess(tex.index("\\begin{landscape}"), tex.index("\\begin{figure}"))
+		self.assertLess(tex.index("\\end{figure}"), tex.index("\\end{landscape}"))
+
+
+class WithoutLandscape(GraphProject):
+	"""Design ``Demo`` without the extension ``pyTooling.Sphinx``."""
+
+	def test_Option(self) -> None:
+		self._build({"page": f"{HEAD}.. vhdl:hierarchy-graph::\n   :landscape:\n"}, builder="latex")
+
+		self.assertEqual(
+			[
+				"/src/page.rst:6: WARNING: vhdl:hierarchy-graph: Option ':landscape:' is ignored: extension 'pyTooling.Sphinx' "
+				"isn't loaded. [vhdl.graph]"
+			],
+			self._warningLines()
+		)
+		self.assertNotIn("\\begin{landscape}", self._tex())
 
 
 class WriteImage(Project):

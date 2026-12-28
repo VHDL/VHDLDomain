@@ -35,7 +35,7 @@ Version 0.4.0 (2026)
      array's mode view in parentheses.
    * New directives ``vhdl:dependency-graph``, ``vhdl:compile-order-graph`` and ``vhdl:hierarchy-graph``: a design's
      dependency, compile-order and hierarchy graph - or a portion of it -, as SVG in HTML and TikZ in LaTeX, or as PNG
-     image.
+     image. A picture can have a legend of the colors; LaTeX puts a wide one on a landscape page.
 
    .. rubric:: Bug Fixes
 

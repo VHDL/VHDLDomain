@@ -49,11 +49,13 @@ from __future__                     import annotations
 
 from typing                         import ClassVar, Iterable, Optional as Nullable
 
-from pyTooling.Cartesian2D.Drawing  import CurrentColor, Fill, RGBAColor, Stroke
+from pyTooling.Cartesian2D          import Offset2D, Point2D, Size2D
+from pyTooling.Cartesian2D.Drawing  import CurrentColor, Fill, Font, Rectangle, RGBAColor, Stroke, Text, VerticalAnchor
+from pyTooling.Cartesian2D.Groups   import Canvas2D, Group2D
 from pyTooling.Common               import StringEnum, getFullyQualifiedName
 from pyTooling.Decorators           import export
 from pyTooling.Graph                import Vertex
-from pyTooling.Graph.Layout         import VertexPlacement
+from pyTooling.Graph.Layout         import GraphLayout, VertexPlacement
 from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 
 from pyVHDLModel                    import DependencyGraphEdgeKind, DependencyGraphVertexKind
@@ -79,12 +81,36 @@ class FollowEdges(StringEnum):
 class ImageFormat(StringEnum):
 	"""
 	The format of a graph's picture, as option ``:format:`` states it.
+
+	The values are those of pyTooling.Sphinx' :class:`~pyTooling.Sphinx.Shields.ShieldFormat`.
 	"""
 
-	SVG = "svg"  #: A vector picture: inline SVG in HTML, a TikZ picture in LaTeX.
-	PNG = "png"  #: A PNG image, drawn by matplotlib.
+	Auto =   "auto"    #: The domain chooses the format: ``vector``.
+	Vector = "vector"  #: A vector picture: inline SVG in HTML, a TikZ picture in LaTeX.
+	Raster = "raster"  #: A raster image: PNG, in HTML and LaTeX.
+	SVG =    "svg"     #: Inline SVG in HTML. LaTeX can't draw SVG: it's warned about, and drawn as TikZ picture.
+	PNG =    "png"     #: A PNG image, drawn by matplotlib.
 
-	DEFAULT = SVG  #: Without a value, the picture is a vector picture.
+	DEFAULT = Auto     #: Without a value, the domain chooses the format.
+
+
+@export
+class LegendPosition(StringEnum):
+	"""
+	Where a legend of the kinds' colors is drawn in a graph's picture, as option ``:legend:`` states it.
+
+	A legend in a corner is drawn in the picture's corner, if no box and no edge is there, otherwise beside the graph.
+	"""
+
+	Hidden =      "none"          #: No legend.
+	Top =         "top"           #: Above the graph, in rows.
+	Bottom =      "bottom"        #: Below the graph, in rows.
+	TopLeft =     "top-left"      #: In the top left corner, or left of the graph.
+	TopRight =    "top-right"     #: In the top right corner, or right of the graph.
+	BottomLeft =  "bottom-left"   #: In the bottom left corner, or left of the graph.
+	BottomRight = "bottom-right"  #: In the bottom right corner, or right of the graph.
+
+	DEFAULT =     Bottom          #: An option without a value draws the legend below the graph.
 
 
 @export
@@ -266,6 +292,17 @@ class DesignGraphBuilder(CanvasBuilder):
 		DependencyGraphVertexKind.Configuration: Fill(RGBAColor(255, 220, 220)),
 	}  #: The fill of a box, by the kind of its vertex.
 	_FILLED_LABEL: ClassVar[Fill] = Fill(RGBAColor(0, 0, 0))  #: The fill of a label in a filled box.
+	_KIND_NAMES: ClassVar[dict[DependencyGraphVertexKind, str]] = {
+		DependencyGraphVertexKind.Document:      "Source file",
+		DependencyGraphVertexKind.Library:       "Library",
+		DependencyGraphVertexKind.Context:       "Context",
+		DependencyGraphVertexKind.Package:       "Package",
+		DependencyGraphVertexKind.PackageBody:   "Package body",
+		DependencyGraphVertexKind.Entity:        "Entity",
+		DependencyGraphVertexKind.Architecture:  "Architecture",
+		DependencyGraphVertexKind.Component:     "Component",
+		DependencyGraphVertexKind.Configuration: "Configuration",
+	}  #: The kinds' names in a legend, in the order they are listed.
 
 	def __init__(self) -> None:
 		"""
@@ -297,3 +334,152 @@ class DesignGraphBuilder(CanvasBuilder):
 			return self._FILLED_LABEL
 
 		return self._labelFill
+
+	def BuildWithLegend(self, layout: GraphLayout, position: LegendPosition) -> Canvas2D[float]:
+		"""
+		Build a canvas from a graph layout, with a legend of the colors of the kinds drawn.
+
+		A legend above or below the graph is written in rows as wide as the graph. In a corner, it's a column: in the
+		picture's corner, if no box and no edge is there, otherwise beside the graph, aligned to its top or bottom.
+
+		:param layout:      The layout to draw.
+		:param position:    Where the legend is drawn.
+		:returns:           A new canvas; without a legend, if the position is :attr:`LegendPosition.Hidden`, or no box is
+		                    colored.
+		:raises ValueError: If parameter 'position' is None.
+		:raises TypeError:  If parameter 'position' is not of type :class:`LegendPosition`.
+		"""
+		if position is None:
+			raise ValueError("Parameter 'position' is None.")
+		elif not isinstance(position, LegendPosition):
+			ex = TypeError("Parameter 'position' is not of type 'LegendPosition'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(position)}'.")
+			raise ex
+
+		canvas = self.Build(layout)
+		drawn =  {placement.Vertex.get("kind", None) for placement in layout.Placements}
+		kinds =  [kind for kind in self._KIND_NAMES if kind in drawn]
+		if position is LegendPosition.Hidden or len(kinds) == 0:
+			return canvas
+
+		margin =      self._margin
+		graphWidth =  canvas.Size.Width
+		graphHeight = canvas.Size.Height
+		graphX =      0.0
+		graphY =      0.0
+		legendX =     0.0
+		legendY =     0.0
+		if position is LegendPosition.Top or position is LegendPosition.Bottom:
+			shapes, legendWidth, legendHeight = self._DrawLegend(kinds, layout.Font, graphWidth)
+			width =  max(graphWidth, legendWidth)
+			height = graphHeight + legendHeight - margin
+			if position is LegendPosition.Top:
+				graphY = legendHeight - margin
+			else:
+				legendY = graphHeight - margin
+		else:
+			shapes, legendWidth, legendHeight = self._DrawLegend(kinds, layout.Font, None)
+			isLeft = position is LegendPosition.TopLeft or position is LegendPosition.BottomLeft
+			isTop =  position is LegendPosition.TopLeft or position is LegendPosition.TopRight
+			width =  graphWidth
+			height = max(graphHeight, legendHeight)
+			if not isLeft:
+				legendX = graphWidth - legendWidth
+
+			if not isTop:
+				graphY =  height - graphHeight
+				legendY = height - legendHeight
+
+			if (
+				legendWidth > graphWidth or legendHeight > graphHeight
+				or not self._IsFree(layout, legendX, legendY, legendX + legendWidth, legendY + legendHeight)
+			):
+				width = graphWidth + legendWidth - margin
+				if isLeft:
+					graphX = legendWidth - margin
+				else:
+					legendX = graphWidth - margin
+
+		children = canvas.Children
+		for child in children:
+			canvas.RemoveChild(child)
+
+		return Canvas2D(
+			canvas.Direction, Size2D(width, height),
+			[Group2D(Offset2D(graphX, graphY), children), Group2D(Offset2D(legendX, legendY), shapes)]
+		)
+
+	def _DrawLegend(
+		self,
+		kinds: Iterable[DependencyGraphVertexKind],
+		font:  Font,
+		width: Nullable[float]
+	) -> tuple[list[Rectangle[float] | Text[float]], float, float]:
+		"""
+		Draw a legend: per kind, a small box in the kind's color, followed by the kind's name.
+
+		:param kinds: The kinds, in the order they are listed.
+		:param font:  The font of the names.
+		:param width: The width of a row, or ``None`` for one kind per row.
+		:returns:     A 3-tuple consisting of:
+
+		              * The shapes and texts, relative to the legend's top left corner.
+		              * The legend's width, with the margin on both sides.
+		              * The legend's height, with the margin on both sides.
+		"""
+		size =      font.Size
+		boxWidth =  1.6 * size
+		rowHeight = 1.8 * size
+		x =           self._margin
+		y =           self._margin
+		legendWidth = 0.0
+
+		shapes: list[Rectangle[float] | Text[float]] = []
+		for kind in kinds:
+			name =      self._KIND_NAMES[kind]
+			itemWidth = boxWidth + 0.5 * size + len(name) * font.CharacterWidth * size
+			if len(shapes) > 0 and (width is None or x + itemWidth + self._margin > width):
+				x =  self._margin
+				y += rowHeight
+
+			shapes.append(Rectangle(
+				Point2D(x, y), Point2D(x + boxWidth, y), Point2D(x + boxWidth, y + size), Point2D(x, y + size),
+				stroke=self._vertexStroke, fill=self._FILLS[kind]
+			))
+			shapes.append(Text(
+				Point2D(x + boxWidth + 0.5 * size, y + size / 2), name,
+				font=font, anchor=VerticalAnchor.Middle, fill=self._labelFill
+			))
+			legendWidth = max(legendWidth, x + itemWidth + self._margin)
+			x +=          itemWidth + 1.5 * size
+
+		return shapes, legendWidth, y + size + self._margin
+
+	def _IsFree(self, layout: GraphLayout, left: float, top: float, right: float, bottom: float) -> bool:
+		"""
+		Return whether an area of the canvas holds no box and no edge.
+
+		:param layout: The drawn layout.
+		:param left:   The area's left border, in the canvas' coordinates.
+		:param top:    The area's top border.
+		:param right:  The area's right border.
+		:param bottom: The area's bottom border.
+		:returns:      ``True``, if no box and no edge touches the area.
+		"""
+		box =     layout.BoundingBox
+		xOffset = self._margin - box.MinX
+		yOffset = self._margin - box.MinY
+		areas =   []
+		for placement in layout.Placements:
+			box = placement.BoundingBox
+			areas.append((box.MinX, box.MinY, box.MaxX, box.MaxY))
+
+		for route in layout.Routes:
+			points = route.Points
+			for start, end in zip(points, points[1:]):
+				areas.append((min(start.X, end.X), min(start.Y, end.Y), max(start.X, end.X), max(start.Y, end.Y)))
+
+		return not any(
+			minX + xOffset < right and maxX + xOffset > left and minY + yOffset < bottom and maxY + yOffset > top
+			for minX, minY, maxX, maxY in areas
+		)

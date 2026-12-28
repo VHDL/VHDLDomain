@@ -53,7 +53,7 @@ The entities using ``Counter``, as PNG image:
 
       .. vhdl:hierarchy-graph:: lib_Utilities.Counter
          :follow: used-by
-         :format: png
+         :format: raster
 
    .. tab-item:: reStructuredText
 
@@ -61,13 +61,13 @@ The entities using ``Counter``, as PNG image:
 
          .. vhdl:hierarchy-graph:: lib_Utilities.Counter
             :follow: used-by
-            :format: png
+            :format: raster
 
 
 Dependencies
 ************
 
-The design units of ``lib_Utilities``:
+The design units of ``lib_Utilities``, with a legend of the colors:
 
 .. tab-set::
 
@@ -75,6 +75,7 @@ The design units of ``lib_Utilities``:
 
       .. vhdl:dependency-graph::
          :libraries: lib_Utilities
+         :legend: bottom
 
    .. tab-item:: reStructuredText
 
@@ -82,6 +83,7 @@ The design units of ``lib_Utilities``:
 
          .. vhdl:dependency-graph::
             :libraries: lib_Utilities
+            :legend: bottom
 
 What the architecture of ``toplevel`` uses directly, from left to right:
 

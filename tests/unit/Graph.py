@@ -34,10 +34,14 @@ Unit tests for the pictures of a design's graphs: labels, portions and the canva
 The design is built by hand - no frontend needed - and analyzed by pyVHDLModel, which creates its graphs.
 """
 from pathlib                        import Path
+from typing                         import Optional as Nullable
 
 from pyTooling.Cartesian2D.Drawing  import CurrentColor, Fill, RGBAColor
+from pyTooling.Cartesian2D.Groups   import Canvas2D
 from pyTooling.Graph                import Graph, Vertex
+from pyTooling.Graph.Layout         import GraphLayout
 from pyTooling.Graph.Layout.Layered import LayeredLayout
+from pyTooling.Sphinx.Shields       import ShieldFormat
 from pyTooling.Testing              import Testcase
 
 from pyVHDLModel                    import Design, DependencyGraphVertexKind, Document
@@ -49,8 +53,8 @@ from pyVHDLModel.Symbol             import AllPackageMembersReferenceSymbol, Com
                                            EntityInstantiationSymbol, EntitySymbol, LibraryReferenceSymbol, \
                                            PackageSymbol
 
-from VHDLDomain.Graph               import DesignGraphBuilder, FollowEdges, ImageFormat, declaringVertex, \
-                                           selectPortion, vertexLabel
+from VHDLDomain.Graph               import DesignGraphBuilder, FollowEdges, ImageFormat, LegendPosition, \
+                                           declaringVertex, selectPortion, vertexLabel
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -318,8 +322,15 @@ class Options(Testcase):
 		self.assertIs(FollowEdges.Both, FollowEdges.Parse("both"))
 
 	def test_ImageFormat(self) -> None:
-		self.assertIs(ImageFormat.SVG, ImageFormat.Parse(None))
+		"""The values are those of pyTooling.Sphinx' badges."""
+		self.assertIs(ImageFormat.Auto, ImageFormat.Parse(None))
 		self.assertIs(ImageFormat.PNG, ImageFormat.Parse("png"))
+		self.assertEqual({member.value for member in ShieldFormat}, {member.value for member in ImageFormat})
+
+	def test_LegendPosition(self) -> None:
+		self.assertIs(LegendPosition.Bottom, LegendPosition.Parse(None))
+		self.assertIs(LegendPosition.Hidden, LegendPosition.Parse("none"))
+		self.assertIs(LegendPosition.TopRight, LegendPosition.Parse("top-right"))
 
 
 class Builder(Testcase):
@@ -361,3 +372,111 @@ class Builder(Testcase):
 
 		self.assertIsNone(rectangle.Fill)
 		self.assertEqual(Fill(CurrentColor()).Color, text.Fill.Color)
+
+
+class Legend(Testcase):
+	"""The legend of the hierarchy graph of :func:`demo`: a chain of entities and architectures."""
+
+	def _build(self, position: LegendPosition, layout: Nullable[GraphLayout] = None) -> tuple[Canvas2D, Canvas2D]:
+		"""
+		Build the canvas without and with legend.
+
+		:param position: The legend's position.
+		:param layout:   Optional, the layout. Default: ``None``, the layout of the design's hierarchy graph.
+		:returns:        A 2-tuple consisting of:
+
+		                 * The canvas without legend.
+		                 * The canvas with legend.
+		"""
+		if layout is None:
+			layout = LayeredLayout(label=vertexLabel).Compute(demo().HierarchyGraph)
+
+		return DesignGraphBuilder().Build(layout), DesignGraphBuilder().BuildWithLegend(layout, position)
+
+	def _assertEqualSize(self, expected: Canvas2D, canvas: Canvas2D) -> None:
+		"""
+		Check that two canvases have the same width and height.
+
+		:param expected: The canvas of the expected size.
+		:param canvas:   The canvas to check.
+		"""
+		self.assertEqual(expected.Size.Width, canvas.Size.Width)
+		self.assertEqual(expected.Size.Height, canvas.Size.Height)
+
+	def test_Hidden(self) -> None:
+		plain, canvas = self._build(LegendPosition.Hidden)
+
+		self.assertEqual(len(plain.Children), len(canvas.Children))
+		self._assertEqualSize(plain, canvas)
+
+	def test_Entries(self) -> None:
+		"""The legend lists the kinds drawn, each with its color."""
+		_, canvas = self._build(LegendPosition.Bottom)
+
+		shapes = canvas.Children[1].Children
+		self.assertEqual(["Entity", "Architecture"], [text.Content for text in shapes[1::2]])
+		self.assertEqual(["#dcffdc", "#fff0d2"], [box.Fill.Color.ToHex() for box in shapes[0::2]])
+
+	def test_Rows(self) -> None:
+		"""Above or below, the picture gets higher: the graph moves down for a legend above."""
+		plain, top = self._build(LegendPosition.Top)
+		_, bottom =  self._build(LegendPosition.Bottom)
+
+		self.assertGreater(top.Size.Height, plain.Size.Height)
+		self._assertEqualSize(top, bottom)
+		self.assertGreater(top.Children[0].Offset.YOffset, 0)
+		self.assertEqual(0, top.Children[1].Offset.YOffset)
+		self.assertEqual(0, bottom.Children[0].Offset.YOffset)
+		self.assertGreater(bottom.Children[1].Offset.YOffset, 0)
+
+	def test_Beside(self) -> None:
+		"""If a corner is occupied, the legend is beside the graph: the picture gets wider."""
+		for position, graphMoved in (
+			(LegendPosition.TopLeft,     True),
+			(LegendPosition.TopRight,    False),
+			(LegendPosition.BottomLeft,  True),
+			(LegendPosition.BottomRight, False),
+		):
+			with self.subTest(position=position):
+				plain, canvas = self._build(position)
+
+				self.assertGreater(canvas.Size.Width, plain.Size.Width)
+				self.assertEqual(plain.Size.Height, canvas.Size.Height)
+				self.assertEqual(graphMoved, canvas.Children[0].Offset.XOffset > 0)
+				self.assertEqual(not graphMoved, canvas.Children[1].Offset.XOffset > 0)
+
+	def test_FreeCorner(self) -> None:
+		"""In a free corner, the picture keeps its size."""
+		graph =    Graph()
+		vertices = [Vertex(vertexID=f"Vertex_{index}", graph=graph) for index in range(6)]
+		root =     vertices[0]
+		for vertex in vertices:
+			vertex["kind"] = DependencyGraphVertexKind.Entity
+
+		for vertex in vertices[1:]:
+			root.EdgeToVertex(vertex)
+
+		layout =        LayeredLayout().Compute(graph)
+		plain, canvas = self._build(LegendPosition.TopRight, layout)
+
+		self._assertEqualSize(plain, canvas)
+		self.assertEqual(0, canvas.Children[0].Offset.XOffset)
+		self.assertGreater(canvas.Children[1].Offset.XOffset, 0)
+
+	def test_NoKind(self) -> None:
+		"""Without a colored box, there is no legend."""
+		graph = Graph()
+		Vertex(vertexID="A", graph=graph)
+
+		plain, canvas = self._build(LegendPosition.Bottom, LayeredLayout().Compute(graph))
+
+		self._assertEqualSize(plain, canvas)
+
+	def test_Checks(self) -> None:
+		layout = LayeredLayout(label=vertexLabel).Compute(demo().HierarchyGraph)
+
+		with self.assertRaises(ValueError):
+			DesignGraphBuilder().BuildWithLegend(layout, None)
+
+		with self.assertRaises(TypeError):
+			DesignGraphBuilder().BuildWithLegend(layout, "top")
