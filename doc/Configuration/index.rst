@@ -236,6 +236,19 @@ about once (warning type ``vhdl.markdown``). Another value ends the build with a
 The syntax is the same for every comment of a unit; this documentation's examples use reStructuredText.
 
 
+.. _CONFIG/symbol:
+
+vhdl_symbol
+***********
+
+Whether :rst:dir:`vhdl:entity` draws the entity's interface symbol: ``"show"`` or ``"hide"`` (default). Option
+:rst:dir:`vhdl:entity:symbol` overrides it per entity. Another value ends the build with a configuration error.
+
+.. code-block:: Python
+
+   vhdl_symbol = "show"
+
+
 .. _CONFIG/reference-popups:
 
 vhdl_reference_popups

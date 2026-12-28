@@ -169,10 +169,17 @@ vhdl:entity
       ``list`` -, or ``table``, which isn't supported yet: it is warned about, and written as ``list``. Default:
       :ref:`CONFIG/style`.
 
+   .. rst:directive:option:: symbol: show | hide
+
+      Whether to draw the entity's interface symbol, as :rst:dir:`vhdl:symbol` does, between the description and the
+      generics and ports. Without a value, the option means ``show``. An entity without generics and ports, e.g. a
+      testbench, has no symbol. Default: :ref:`CONFIG/symbol`.
+
    .. code-block:: rst
 
       .. vhdl:entity:: lib_Utilities.Counter
          :architectures: multiple
+         :symbol: show
 
          The counter is used by the debouncer.
 

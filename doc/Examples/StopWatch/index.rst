@@ -17,7 +17,8 @@ reStructuredText: :vhdl:pack:`Utilities_pkg`, :vhdl:ent:`Counter` and the contex
 list and a ``.. seealso::`` referring to other units by the roles of the domain.
 
 The documentation's :file:`conf.py` sets :ref:`vhdl_architectures = "multiple" <CONFIG/architectures>`: only
-:vhdl:ent:`Counter` - with an architecture for synthesis and one for simulation - lists its architectures.
+:vhdl:ent:`Counter` - with an architecture for synthesis and one for simulation - lists its architectures. Option
+:rst:dir:`vhdl:entity:symbol` draws its interface symbol.
 
 A reference to a declaration of a package shows the declaration in a popup, while the mouse is over it or it has the
 keyboard focus (see :ref:`ROLE/popups`): e.g. the type mark ``T_BCD`` of the port ``BCDValue`` of
@@ -79,6 +80,7 @@ lib_Utilities
    .. tab-item:: Rendering
 
       .. vhdl:entity:: Counter
+         :symbol: show
 
    .. tab-item:: VHDL source
 
@@ -95,6 +97,7 @@ lib_Utilities
          .. vhdl:library:: lib_Utilities
 
          .. vhdl:entity:: Counter
+            :symbol: show
 
 .. vhdl:entity:: Debouncer
 
