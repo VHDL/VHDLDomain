@@ -223,7 +223,7 @@ class DesignUnitProject(Project):
 		:param config: Configuration values overriding the defaults.
 		:returns:      The domain after the build.
 		"""
-		page = f"Page\n####\n\n.. vhdl:design:: Demo\n   :no-index:\n\n.. vhdl:library:: lib_A\n   :no-index:\n\n{body}"
+		page = f"Page\n####\n\n.. vhdl:current-design:: Demo\n\n.. vhdl:current-library:: lib_A\n\n{body}"
 		app =  self._build({"page": page, **({} if pages is None else pages)}, **config)
 
 		return app.env.get_domain("vhdl")
@@ -357,7 +357,7 @@ class Entity(DesignUnitProject):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:10: ERROR: Error in \"vhdl:entity\" directive:",
+				"/src/page.rst:8: ERROR: Error in \"vhdl:entity\" directive:",
 				"invalid option value: (option: \"architectures\"; value: 'some')",
 				"'some' is not a valid ArchitectureListing..",
 				"",
@@ -403,7 +403,7 @@ class Entity(DesignUnitProject):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:10: WARNING: vhdl:entity: pyVHDLModel can't write a 'FunctionCall' yet, written as '...'. "
+				"/src/page.rst:8: WARNING: vhdl:entity: pyVHDLModel can't write a 'FunctionCall' yet, written as '...'. "
 				"[vhdl.writer]"
 			],
 			self._warningLines()
@@ -436,7 +436,7 @@ class Errors(DesignUnitProject):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:10: WARNING: vhdl:package: Package 'Counter' is not in library 'lib_A' of design 'Demo'. "
+				"/src/page.rst:8: WARNING: vhdl:package: Package 'Counter' is not in library 'lib_A' of design 'Demo'. "
 				"[vhdl.package]"
 			],
 			self._warningLines()
@@ -664,7 +664,7 @@ class Package(DesignUnitProject):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:14: WARNING: VHDL type 'T_STATE' is ambiguous, candidates: Demo.lib_A.Second.T_STATE, "
+				"/src/page.rst:12: WARNING: VHDL type 'T_STATE' is ambiguous, candidates: Demo.lib_A.Second.T_STATE, "
 				"Demo.lib_A.Utilities.T_STATE [vhdl.ref]"
 			],
 			self._warningLines()
@@ -699,7 +699,7 @@ class Package(DesignUnitProject):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:12: WARNING: VHDL function 'to_index' is ambiguous, candidates: "
+				"/src/page.rst:10: WARNING: VHDL function 'to_index' is ambiguous, candidates: "
 				"Demo.lib_A.Utilities.to_index(natural), Demo.lib_A.Utilities.to_index(unsigned, positive, positive) [vhdl.ref]"
 			],
 			self._warningLines()
@@ -739,7 +739,7 @@ class Style(DesignUnitProject):
 		self._page(".. vhdl:entity:: Counter\n   :style: table\n\n.. vhdl:package:: Utilities\n   :style: list\n")
 
 		self.assertEqual(
-			["/src/page.rst:10: WARNING: vhdl:entity: Style 'table' isn't supported yet, written as 'list'. [vhdl.style]"],
+			["/src/page.rst:8: WARNING: vhdl:entity: Style 'table' isn't supported yet, written as 'list'. [vhdl.style]"],
 			self._warningLines()
 		)
 		self.assertIn('<dl class="vhdl-interface vhdl-list field-list simple">', self._html("page"))
@@ -752,7 +752,7 @@ class Style(DesignUnitProject):
 		)
 
 		self.assertEqual(
-			["/src/page.rst:10: WARNING: vhdl:entity: Style 'table' isn't supported yet, written as 'list'. [vhdl.style]"],
+			["/src/page.rst:8: WARNING: vhdl:entity: Style 'table' isn't supported yet, written as 'list'. [vhdl.style]"],
 			self._warningLines()
 		)
 
@@ -761,7 +761,7 @@ class Style(DesignUnitProject):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:10: ERROR: Error in \"vhdl:entity\" directive:",
+				"/src/page.rst:8: ERROR: Error in \"vhdl:entity\" directive:",
 				"invalid option value: (option: \"style\"; value: 'grid')",
 				"'grid' is not a valid InterfaceStyle..",
 			],

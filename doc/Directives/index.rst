@@ -5,8 +5,9 @@ Directives
 
 A directive describes an object of a design read into the domain (see :ref:`CONFIG`): a design, a library, or a
 design unit - entity, package, context, configuration. ``vhdl:design`` and ``vhdl:library`` also set the design and
-library, which the following directives and references of the document are in, until the next one. ``vhdl:symbol``
-draws an entity's or a component's interface symbol.
+library, which the following directives and references of the document are in, until the next one;
+``vhdl:current-design`` and ``vhdl:current-library`` only set them. ``vhdl:symbol`` draws an entity's or a component's
+interface symbol.
 
 .. contents:: Table of Contents
    :local:
@@ -27,7 +28,8 @@ vhdl:design
 
    .. rst:directive:option:: no-index
 
-      Make the design the current one, without a target and index entry - e.g. on the other pages of a design.
+      Describe the design without target and index entry - e.g. a second description of the same design. To make a
+      design the current one on its other pages, use :rst:dir:`vhdl:current-design`.
 
    .. code-block:: rst
 
@@ -54,12 +56,46 @@ vhdl:library
 
    .. rst:directive:option:: no-index
 
-      Make the library the current one, without describing it.
+      Describe the library without target and index entry - e.g. a second description of the same library. To make a
+      library the current one without describing it, use :rst:dir:`vhdl:current-library`.
 
    .. code-block:: rst
 
       .. vhdl:library:: lib_StopWatch
          :design: StopWatch
+
+
+.. _DIR/current:
+
+Current design and library
+**************************
+
+A page describing neither the design nor the library its directives and references are in, names them by these
+directives, as ``py:currentmodule`` does for a Python module. They write nothing, and create no target and index entry.
+
+.. rst:directive:: .. vhdl:current-design:: name
+
+   Make a design the current one: every directive and reference following it in the document is in this design. No
+   library is current, until the next :rst:dir:`vhdl:library` or :rst:dir:`vhdl:current-library`.
+
+   The argument is the design's name, a key of ``vhdl_designs``.
+
+.. rst:directive:: .. vhdl:current-library:: name
+
+   Make a library the current one: every directive and reference following it in the document is in this library.
+
+   The argument is the library's name.
+
+   .. rst:directive:option:: design: name
+
+      The design the library is in; it becomes the current design. Default: the current design.
+
+   .. code-block:: rst
+
+      .. vhdl:current-library:: lib_Utilities
+         :design: StopWatch
+
+      .. vhdl:entity:: Counter
 
 
 .. _DIR/units:

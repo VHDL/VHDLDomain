@@ -108,7 +108,7 @@ CONF = dedent("""\
 """)
 
 
-PAGE = "Page\n####\n\n.. vhdl:design:: Demo\n   :no-index:\n\n.. vhdl:library:: lib_A\n   :no-index:\n\n"
+PAGE = "Page\n####\n\n.. vhdl:current-design:: Demo\n\n.. vhdl:current-library:: lib_A\n\n"
 """The page's beginning, in design ``Demo`` and library ``lib_A``."""
 
 
@@ -226,7 +226,7 @@ class Directive(Project):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:10: WARNING: vhdl:entity: Documentation comments in 'gfm' written as text: Optional "
+				"/src/page.rst:8: WARNING: vhdl:entity: Documentation comments in 'gfm' written as text: Optional "
 				"dependency 'markdown-it-py' not installed. Install 'markdown-it-py'. Or install VHDLDomain with extra "
 				"'VHDLDomain[markdown]'. [vhdl.markdown]"
 			],
@@ -239,7 +239,7 @@ class Directive(Project):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:10: ERROR: Error in \"vhdl:entity\" directive:",
+				"/src/page.rst:8: ERROR: Error in \"vhdl:entity\" directive:",
 				"invalid option value: (option: \"doc-syntax\"; value: 'asciidoc')",
 				"'asciidoc' is not a valid DocumentationSyntax..",
 			],
@@ -267,7 +267,7 @@ class WithoutExtension(Project):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:10: WARNING: vhdl:entity: Documentation comments in 'gfm' written as text: Extension "
+				"/src/page.rst:8: WARNING: vhdl:entity: Documentation comments in 'gfm' written as text: Extension "
 				"'pyTooling.Sphinx' isn't loaded. [vhdl.markdown]"
 			],
 			self._warningLines()

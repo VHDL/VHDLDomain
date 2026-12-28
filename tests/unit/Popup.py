@@ -161,10 +161,10 @@ class Popups(DesignUnitProject):
 
 	def test_OtherPage(self) -> None:
 		"""A reference on another page - read by another process - has the popup, linking to the description's page."""
-		pages = {"refs": f"Refs\n####\n\n.. vhdl:design:: Demo\n   :no-index:\n\n{REFERENCES}"}
+		pages = {"refs": f"Refs\n####\n\n.. vhdl:current-design:: Demo\n\n{REFERENCES}"}
 		self._build(
 			{
-				"page": "Page\n####\n\n.. vhdl:design:: Demo\n   :no-index:\n\n.. vhdl:package:: lib_A.Utilities\n",
+				"page": "Page\n####\n\n.. vhdl:current-design:: Demo\n\n.. vhdl:package:: lib_A.Utilities\n",
 				**pages
 			},
 			parallel=2

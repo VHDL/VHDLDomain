@@ -32,8 +32,8 @@
 """
 The directives of the domain ``vhdl``: each describes an object of a design read into the domain.
 
-``vhdl:design`` and ``vhdl:library`` set the design and library the following directives and references of the
-document are in, until the next one.
+``vhdl:design`` and ``vhdl:library`` also set the design and library the following directives and references of the
+document are in, until the next one. ``vhdl:current-design`` and ``vhdl:current-library`` only set them.
 """
 from __future__                  import annotations
 
@@ -239,8 +239,8 @@ class DesignDirective(VHDLDirective):
 
 	The argument is the design's name, a key of ``vhdl_designs``. Every directive and reference following it in the
 	document is in this design. The directive writes no visible output except its content; placed above a page's title,
-	its target is the title, as a label is. With ``:no-index:``, it only makes the design the current one - for the
-	other pages of a design.
+	its target is the title, as a label is. With ``:no-index:``, it has no target and index entry. On the other pages of
+	a design, ``vhdl:current-design`` makes it the current one, see :class:`CurrentDesignDirective`.
 
 	A design with generated pages (key ``pages`` in ``vhdl_designs``) lists its library pages in a hidden table of
 	contents, so they are below the directive's document in the navigation.
@@ -250,7 +250,7 @@ class DesignDirective(VHDLDirective):
 
 	has_content =        True                            #: The content describes the design.
 	required_arguments = 1                               #: The design's name.
-	option_spec =        {"no-index": directives.flag}   #: Make the design current, without a target and index entry.
+	option_spec =        {"no-index": directives.flag}   #: Describe the design without a target and index entry.
 
 	def run(self) -> list[Node]:
 		"""
@@ -290,7 +290,8 @@ class LibraryDirective(VHDLDirective):
 	The argument is the library's name; without ``:design:``, the library is in the current design. Every directive and
 	reference following it in the document is in this library. The directive writes the library's documentation, its
 	content, and a table of the library's design units - each name referring to the unit's description, if there is
-	one. With ``:no-index:``, it only makes the library the current one, and writes nothing.
+	one. With ``:no-index:``, the library is described without a target and index entry. To make a library the current one
+	without describing it, use ``vhdl:current-library``, see :class:`CurrentLibraryDirective`.
 	"""
 
 	directiveName: ClassVar[str] = "vhdl:library"  #: Name the directive is invoked by.
@@ -300,7 +301,7 @@ class LibraryDirective(VHDLDirective):
 	option_spec =        {
 		"design":   directives.unchanged_required,
 		"no-index": directives.flag,
-	}  #: The design, if not the current one; ``:no-index:`` makes the library current, without describing it.
+	}  #: The design, if not the current one; ``:no-index:`` describes the library without a target and index entry.
 
 	#: The kinds of design units the table lists, with the collection of :class:`~pyVHDLModel.Library` and the role.
 	_UNIT_KINDS: ClassVar[tuple[tuple[str, str, str], ...]] = (
@@ -323,10 +324,12 @@ class LibraryDirective(VHDLDirective):
 
 		self.env.ref_context["vhdl:design"] =  designName
 		self.env.ref_context["vhdl:library"] = name
-		if "no-index" in self.options:
-			return []
 
-		result = self._Target("library", f"{designName}.{name}", f"{name} (VHDL library in {designName})")
+		if "no-index" in self.options:
+			result = []
+		else:
+			result = self._Target("library", f"{designName}.{name}", f"{name} (VHDL library in {designName})")
+
 		if design is None:
 			return result
 
@@ -387,3 +390,86 @@ class LibraryDirective(VHDLDirective):
 		tableBody.extend(rows)
 
 		return table
+
+
+@export
+class CurrentDesignDirective(VHDLDirective):
+	"""
+	The directive ``vhdl:current-design``: the current design of the document, without describing it.
+
+	.. code-block:: rst
+
+	   .. vhdl:current-design:: StopWatch
+
+	The argument is the design's name, a key of ``vhdl_designs``. Every directive and reference following it in the
+	document is in this design; no library is current until the next ``vhdl:library`` or ``vhdl:current-library``. The
+	directive writes nothing, as ``py:currentmodule`` of Sphinx' Python domain.
+	"""
+
+	directiveName: ClassVar[str] = "vhdl:current-design"  #: Name the directive is invoked by.
+
+	has_content =        False  #: The directive has no content.
+	required_arguments = 1      #: The design's name.
+
+	def run(self) -> list[Node]:
+		"""
+		Make the design the current one.
+
+		:returns: No nodes.
+		"""
+		name = self.arguments[0].strip()
+
+		self.env.ref_context["vhdl:design"] = name
+		self.env.ref_context.pop("vhdl:library", None)
+
+		if self._Domain().GetDesign(name) is None:
+			_logger.warning(
+				f"{self.directiveName}: Design '{name}' was not read.",
+				location=self.get_location(), type=self._WARNING_TYPE, subtype="design"
+			)
+
+		return []
+
+
+@export
+class CurrentLibraryDirective(VHDLDirective):
+	"""
+	The directive ``vhdl:current-library``: the current library of the document, without describing it.
+
+	.. code-block:: rst
+
+	   .. vhdl:current-library:: lib_StopWatch
+	      :design: StopWatch
+
+	The argument is the library's name; without ``:design:``, the library is in the current design. Every directive and
+	reference following it in the document is in this library. The directive writes nothing, as ``py:currentmodule`` of
+	Sphinx' Python domain.
+	"""
+
+	directiveName: ClassVar[str] = "vhdl:current-library"  #: Name the directive is invoked by.
+
+	has_content =        False                                      #: The directive has no content.
+	required_arguments = 1                                          #: The library's name.
+	option_spec =        {"design": directives.unchanged_required}  #: The design, if not the current one.
+
+	def run(self) -> list[Node]:
+		"""
+		Make the library, and the design it is in, the current ones.
+
+		:returns: No nodes.
+		"""
+		name = self.arguments[0].strip()
+		designName, design = self._CurrentDesign()
+		if designName is None:
+			return []
+
+		self.env.ref_context["vhdl:design"] =  designName
+		self.env.ref_context["vhdl:library"] = name
+
+		if design is not None and name.lower() not in design.Libraries:
+			_logger.warning(
+				f"{self.directiveName}: Library '{name}' is not in design '{designName}'.",
+				location=self.get_location(), type=self._WARNING_TYPE, subtype="library"
+			)
+
+		return []

@@ -220,7 +220,7 @@ class DesignDirective(Project):
 
 class NoIndex(Project):
 	def test_NoIndex(self) -> None:
-		"""Without target, the design and library are current for the references."""
+		"""The design and library are described without targets."""
 		page = dedent("""\
 			Page
 			####
@@ -231,14 +231,96 @@ class NoIndex(Project):
 			.. vhdl:library:: lib_B
 			   :no-index:
 
-			   Not written.
+			   Library B.
 			""")
 		app = self._build({"page": page})
 
 		self.assertEqual([], self._warningLines())
 		domain: VHDLDomain = app.env.get_domain("vhdl")
 		self.assertEqual({}, domain.Objects)
-		self.assertNotIn("Not written.", self._html("page"))
+		self.assertIn("Library B.", self._html("page"))
+
+
+class CurrentDirectives(Project):
+	def test_Current(self) -> None:
+		"""The design and library are current for the references; nothing is written."""
+		page = dedent("""\
+			Page
+			####
+
+			.. vhdl:current-design:: {0}
+
+			.. vhdl:current-library:: lib_A
+
+			See :vhdl:lib:`lib_A`.
+			""")
+		design = "Page\n####\n\n.. vhdl:library:: lib_A\n   :design: {0}\n"
+		pages =  {"demo": design.format("Demo"), "other": design.format("Other")}
+		app =    self._build({"page1": page.format("Demo"), "page2": page.format("Other"), **pages})
+
+		self.assertEqual([], self._warningLines())
+		domain: VHDLDomain = app.env.get_domain("vhdl")
+		self.assertEqual({("library", "demo.lib_a"), ("library", "other.lib_a")}, set(domain.Objects))
+		self.assertIn('href="demo.html#vhdl-library-demo.lib_a"', self._html("page1"))
+		self.assertIn('href="other.html#vhdl-library-other.lib_a"', self._html("page2"))
+		self.assertNotIn("Design Unit", self._html("page1"))
+
+	def test_DesignOption(self) -> None:
+		"""The library's design becomes the current one."""
+		page = "Page\n####\n\n.. vhdl:current-library:: lib_A\n   :design: Demo\n\n.. vhdl:entity:: Counter\n"
+		app =  self._build({"page": page})
+
+		self.assertEqual([], self._warningLines())
+		domain: VHDLDomain = app.env.get_domain("vhdl")
+		self.assertIn(("entity", "demo.lib_a.counter"), domain.Objects)
+
+	def test_CurrentDesign_NoLibrary(self) -> None:
+		"""Another current design has no current library."""
+		page = dedent("""\
+			Page
+			####
+
+			.. vhdl:current-library:: lib_A
+			   :design: Demo
+
+			.. vhdl:current-design:: Other
+
+			.. vhdl:entity:: Counter
+			""")
+		self._build({"page": page})
+
+		self.assertEqual(
+			[
+				"/src/page.rst:9: WARNING: vhdl:entity: No library: name it as '<library>.Counter' or place a 'vhdl:library' "
+				"before it. [vhdl.library]"
+			],
+			self._warningLines()
+		)
+
+	def test_Unknown(self) -> None:
+		page = dedent("""\
+			Page
+			####
+
+			.. vhdl:current-library:: lib_A
+
+			.. vhdl:current-design:: Missing
+
+			.. vhdl:current-design:: Demo
+
+			.. vhdl:current-library:: lib_C
+			""")
+		self._build({"page": page})
+
+		self.assertEqual(
+			[
+				"/src/page.rst:4: WARNING: vhdl:current-library: No design: give option ':design:' or place a 'vhdl:design' "
+				"before it. [vhdl.design]",
+				"/src/page.rst:6: WARNING: vhdl:current-design: Design 'Missing' was not read. [vhdl.design]",
+				"/src/page.rst:10: WARNING: vhdl:current-library: Library 'lib_C' is not in design 'Demo'. [vhdl.library]",
+			],
+			self._warningLines()
+		)
 
 
 class LibraryDirective(Project):
