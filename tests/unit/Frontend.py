@@ -103,7 +103,7 @@ class Parse(Testcase):
 		"""``True`` is an option without value."""
 		configuration = DesignConfiguration.Parse(
 			"StopWatch",
-			{"pages": "designs", "library": {"entity": {"symbol": "show"}, "package": {"no-undoc-members": True}}},
+			{"pages": "designs", "options": {"entity": {"symbol": "show"}, "package": {"no-undoc-members": True}}},
 			Path("/doc")
 		)
 
@@ -112,7 +112,7 @@ class Parse(Testcase):
 	def test_UnitOptions_Errors(self) -> None:
 		invalidValue =  "Option ':symbol:' of 'vhdl:entity': 'left' is not a valid SymbolDisplay."
 		invalidOption = "'vhdl:context' has no option ':symbol:', options: no-index, doc-syntax."
-		for library, message in (
+		for options, message in (
 			([],                              ": Value is not a mapping."),
 			({"port": {}},                    ": Unknown key 'port'."),
 			({"entity": "show"},              "['entity']: Value is not a mapping."),
@@ -120,17 +120,17 @@ class Parse(Testcase):
 			({"entity": {"symbol": "left"}},  f"['entity']: {invalidValue}"),
 			({"context": {"symbol": "show"}}, f"['context']: {invalidOption}"),
 		):
-			with self.subTest(library=library):
+			with self.subTest(options=options):
 				with self.assertRaises(DesignConfigurationError) as context:
-					DesignConfiguration.Parse("D", {"pages": "designs", "library": library}, Path("/doc"))
+					DesignConfiguration.Parse("D", {"pages": "designs", "options": options}, Path("/doc"))
 
-				self.assertEqual(f"vhdl_designs['D'].library{message}", str(context.exception))
+				self.assertEqual(f"vhdl_designs['D'].options{message}", str(context.exception))
 
 	def test_UnitOptions_NoPages(self) -> None:
 		with self.assertRaises(DesignConfigurationError) as context:
-			DesignConfiguration.Parse("D", {"library": {"entity": {"symbol": "show"}}}, Path("/doc"))
+			DesignConfiguration.Parse("D", {"options": {"entity": {"symbol": "show"}}}, Path("/doc"))
 
-		self.assertEqual("vhdl_designs['D'].library: Design has no generated pages.", str(context.exception))
+		self.assertEqual("vhdl_designs['D'].options: Design has no generated pages.", str(context.exception))
 
 	def test_Errors(self) -> None:
 		for name, value, message in (

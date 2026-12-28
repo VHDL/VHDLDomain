@@ -26,7 +26,7 @@ Version 0.4.0 (2026)
      value ``vhdl_symbol`` sets it for every entity.
    * ``vhdl:library`` describes its design units with the new options ``:context:``, ``:entity:``, ``:package:`` and
      ``:configuration:``, and ``vhdl:design`` its libraries with ``:library:``. Their values are the options of the
-     directives describing the units. The new key ``library`` of a design in ``vhdl_designs`` sets them for generated
+     directives describing the units. The new key ``options`` of a design in ``vhdl_designs`` sets them for generated
      pages.
    * A design with a source file, which can't be read, is logged as an error naming the file and GHDL's messages. It
      ended the build with an exception.

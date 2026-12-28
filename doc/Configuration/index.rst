@@ -29,7 +29,7 @@ a documentation is extracted from - into a :class:`pyVHDLModel.Design`, which is
 ``version``
   Optional, the VHDL version of the source files: ``"2008"`` or ``"2019"``. Default: ``"2008"``. Mode views need
   ``"2019"``.
-``library``
+``options``
   Optional, options for the directives of the generated pages, by kind of design unit (see :ref:`CONFIG/pages`).
 
 .. code-block:: Python
@@ -57,9 +57,9 @@ source file: it is written as reStructuredText, a title and the directive descri
 description, objects and index entries as a hand-written directive. A directive describing an object of a generated
 page again is warned about as a duplicate. The predefined libraries ``std`` and ``ieee`` get no pages.
 
-The key ``library`` hands options over to the directives of the pages: per kind of design unit - ``context``,
+The key ``options`` hands options over to the directives of the pages: per kind of design unit - ``context``,
 ``entity``, ``package``, ``configuration`` -, the options of its directive, as :rst:dir:`vhdl:library` does. ``True`` is
-an option without value. An invalid option, or ``library`` without ``pages``, is a malformed entry:
+an option without value. An invalid option, or ``options`` without ``pages``, is a malformed entry:
 
 .. code-block:: Python
 
@@ -67,7 +67,7 @@ an option without value. An invalid option, or ``library`` without ``pages``, is
      "StopWatch": {
        # ...
        "pages": "designs/StopWatch",
-       "library": {
+       "options": {
          "entity":  {"symbol": "show", "architectures": "multiple"},
          "package": {"no-undoc-members": True},
        },
