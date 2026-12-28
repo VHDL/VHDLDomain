@@ -9,8 +9,8 @@ object's name:
 * An object's qualified name starts with its design and library, e.g. ``StopWatch.lib_StopWatch.Counter``.
 * ``lib_StopWatch.Counter`` and ``Counter`` name the same entity, as long as no other entity has that name.
 * A name matching several objects is resolved in the design and library current where the reference is written -
-  set by :rst:dir:`vhdl:design` and :rst:dir:`vhdl:library` -; otherwise it is warned about, and the reference is
-  shown as text.
+  set by :rst:dir:`vhdl:design` and :rst:dir:`vhdl:library`, or :rst:dir:`vhdl:current-design` and
+  :rst:dir:`vhdl:current-library` -; otherwise it is warned about, and the reference is shown as text.
 * A subprogram's name may end in its signature, the type marks of its parameters: ``to_index(natural, positive)``.
   Without a signature, a subprogram with overloads is ambiguous.
 * VHDL identifiers are case-insensitive, so are the names.

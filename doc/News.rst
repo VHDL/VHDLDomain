@@ -19,6 +19,9 @@ Version 0.4.0 (2026)
      description.
    * New key ``version`` of a design in ``vhdl_designs``: the VHDL version of its source files, ``"2008"`` (default) or
      ``"2019"``.
+   * New directives ``vhdl:current-design`` and ``vhdl:current-library``: they set the current design and library
+     without describing them. ``vhdl:library`` with ``:no-index:`` describes the library now, without target and index
+     entry.
    * A design with a source file, which can't be read, is logged as an error naming the file and GHDL's messages. It
      ended the build with an exception.
    * ``vhdl:entity`` and ``vhdl:package`` show the mode view indication of a port or parameter as it's declared, e.g.

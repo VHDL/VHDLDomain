@@ -131,7 +131,7 @@ CONF = dedent("""\
 """)
 
 #: The beginning of a page: design ``Demo`` and library ``lib_A`` are current.
-HEAD = "Page\n####\n\n.. vhdl:design:: Demo\n   :no-index:\n\n.. vhdl:library:: lib_A\n   :no-index:\n\n"
+HEAD = "Page\n####\n\n.. vhdl:current-design:: Demo\n\n.. vhdl:current-library:: lib_A\n\n"
 
 
 class SymbolProject(Project):
@@ -251,9 +251,9 @@ class Errors(SymbolProject):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:10: WARNING: vhdl:symbol: Entity or component 'Components.Counter' is not in design 'Demo'. "
+				"/src/page.rst:8: WARNING: vhdl:symbol: Entity or component 'Components.Counter' is not in design 'Demo'. "
 				"[vhdl.symbol]",
-				"/src/page.rst:12: WARNING: vhdl:symbol: Entity or component 'lib_X.Counter' is not in design 'Demo'. "
+				"/src/page.rst:10: WARNING: vhdl:symbol: Entity or component 'lib_X.Counter' is not in design 'Demo'. "
 				"[vhdl.symbol]",
 			],
 			self._warningLines()
@@ -266,7 +266,7 @@ class Errors(SymbolProject):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:10: WARNING: vhdl:symbol: 'lib_B.Adder' is ambiguous, candidates: component lib_A.lib_B.Adder, "
+				"/src/page.rst:8: WARNING: vhdl:symbol: 'lib_B.Adder' is ambiguous, candidates: component lib_A.lib_B.Adder, "
 				"entity lib_B.Adder. [vhdl.symbol]"
 			],
 			self._warningLines()
@@ -279,7 +279,7 @@ class Errors(SymbolProject):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:10: WARNING: vhdl:symbol: pyVHDLModel can't write a 'FunctionCall' yet, written as '...'. "
+				"/src/page.rst:8: WARNING: vhdl:symbol: pyVHDLModel can't write a 'FunctionCall' yet, written as '...'. "
 				"[vhdl.writer]"
 			],
 			self._warningLines()
