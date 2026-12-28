@@ -31,9 +31,19 @@ vhdl:design
       Describe the design without target and index entry - e.g. a second description of the same design. To make a
       design the current one on its other pages, use :rst:dir:`vhdl:current-design`.
 
+   .. rst:directive:option:: library
+
+      Describe the design's libraries below the content, each by :rst:dir:`vhdl:library` and headed by its name. The
+      value are the options of ``vhdl:library`` (see :ref:`DIR/options`). The predefined libraries ``std`` and ``ieee``
+      are left out.
+
    .. code-block:: rst
 
       .. vhdl:design:: StopWatch
+         :library:
+            :entity:
+               :symbol: show
+            :package:
 
          A stop watch with a 7-segment display.
 
@@ -57,12 +67,43 @@ vhdl:library
    .. rst:directive:option:: no-index
 
       Describe the library without target and index entry - e.g. a second description of the same library. To make a
-      library the current one without describing it, use :rst:dir:`vhdl:current-library`.
+      library the current one without describing it, use :rst:dir:`vhdl:current-library`. The option is handed over to
+      the descriptions of the design units.
+
+   .. rst:directive:option:: context
+                             entity
+                             package
+                             configuration
+
+      Describe the library's design units of that kind below the table, each by the directive of that name. The value
+      are the options of this directive (see :ref:`DIR/options`). A kind without its option is listed in the table only.
 
    .. code-block:: rst
 
       .. vhdl:library:: lib_StopWatch
          :design: StopWatch
+         :entity:
+            :symbol: show
+            :architectures: multiple
+         :package:
+
+
+.. _DIR/options:
+
+Options handed over
+===================
+
+``vhdl:library`` describes design units, and ``vhdl:design`` describes libraries, by the directives a page would use
+too. An option named as such a directive turns the descriptions on, and holds the options for this directive as indented
+lines. Every option of the directive can be handed over, except ``design``.
+
+* A setting is searched in this order: the option handed over, the configuration value, e.g. :ref:`CONFIG/symbol`, and
+  its default.
+* The options are for the automatic descriptions only, not for a ``vhdl:entity`` written on the page. A design unit
+  described by both is warned about as a duplicate.
+* If the design has generated pages (see :ref:`CONFIG/pages`), its objects are described there. The descriptions of
+  ``vhdl:library`` and ``vhdl:design`` are second ones then, without target and index entry. The options of the
+  generated pages are set in :ref:`CONFIG/designs`.
 
 
 .. _DIR/current:

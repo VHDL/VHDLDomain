@@ -44,7 +44,7 @@ library pages.
 from __future__              import annotations
 
 from pathlib                 import Path
-from typing                  import Any, ClassVar, Iterable
+from typing                  import Any, ClassVar, Iterable, Mapping, Optional as Nullable
 
 from docutils                import nodes
 from sphinx.application      import Sphinx
@@ -80,23 +80,34 @@ class DesignPages(GeneratedPages):
 	#: The directive describing a design unit, by role.
 	_DIRECTIVES: ClassVar[dict[str, str]] = {roleName: directive for _, roleName, directive in UNIT_KINDS}
 
-	_designName: str  #: Name of the design, as directives and roles name it.
+	_designName:  str                                        #: Name of the design, as directives and roles name it.
+	_unitOptions: Mapping[str, Mapping[str, Nullable[str]]]  #: Options of the directives describing the design units.
 
-	def __init__(self, designName: str, design: Design, prefix: str, source: Path) -> None:
+	def __init__(
+		self,
+		designName:  str,
+		design:      Design,
+		prefix:      str,
+		source:      Path,
+		unitOptions: Nullable[Mapping[str, Mapping[str, Nullable[str]]]] = None
+	) -> None:
 		"""
 		Compute the document names of a design's libraries and design units.
 
-		:param designName: Name of the design, as directives and roles name it.
-		:param design:     The design.
-		:param prefix:     Document name the pages are generated below.
-		:param source:     The file or directory Sphinx regards as the pages' source, e.g. the design's directory.
+		:param designName:  Name of the design, as directives and roles name it.
+		:param design:      The design.
+		:param prefix:      Document name the pages are generated below.
+		:param source:      The file or directory Sphinx regards as the pages' source, e.g. the design's directory.
+		:param unitOptions: Optional, per directive describing a kind of design unit, e.g. ``entity``, its options'
+		                    values as text, ``None`` for an option without value. Default: ``None``, no options.
 		"""
 		topLevel = [
 			("lib", library) for library in design.Libraries.values() if not isinstance(library, PredefinedLibrary)
 		]
 		super().__init__(designName, prefix, source, topLevel)
 
-		self._designName = designName
+		self._designName =  designName
+		self._unitOptions = {} if unitOptions is None else unitOptions
 
 	@classmethod
 	def Reset(cls, sphinxApplication: Sphinx) -> None:
@@ -109,18 +120,29 @@ class DesignPages(GeneratedPages):
 		cls._pages = {}
 
 	@classmethod
-	def AddPages(cls, env: BuildEnvironment, designName: str, design: Design, prefix: str, source: Path) -> DesignPages:
+	def AddPages(
+		cls,
+		env:         BuildEnvironment,
+		designName:  str,
+		design:      Design,
+		prefix:      str,
+		source:      Path,
+		unitOptions: Nullable[Mapping[str, Mapping[str, Nullable[str]]]] = None
+	) -> DesignPages:
 		"""
 		Create and register the pages of a design.
 
-		:param env:        The build environment.
-		:param designName: Name of the design.
-		:param design:     The design.
-		:param prefix:     Document name the pages are generated below.
-		:param source:     The file or directory Sphinx regards as the pages' source.
-		:returns:          The design's pages.
+		:param env:         The build environment.
+		:param designName:  Name of the design.
+		:param design:      The design.
+		:param prefix:      Document name the pages are generated below.
+		:param source:      The file or directory Sphinx regards as the pages' source.
+		:param unitOptions: Optional, per directive describing a kind of design unit, its options' values as text. Default:
+		                    ``None``, no options.
+		:returns:           The design's pages.
 		"""
-		pages = cls(designName, design, prefix, source)
+		pages = cls(designName, design, prefix, source, unitOptions)
+
 		cls._pages[designName.lower()] = pages
 		pages.Register(env)
 
@@ -205,9 +227,12 @@ class DesignPages(GeneratedPages):
 			title =     name
 			directive = f".. vhdl:library:: {name}\n   :design: {self._designName}\n"
 		else:
-			library =   entity.Library.Identifier
-			title =     f"{name} ({library})"
-			directive = f".. vhdl:{self._DIRECTIVES[roleName]}:: {library}.{name}\n   :design: {self._designName}\n"
+			directiveName = self._DIRECTIVES[roleName]
+			library =       entity.Library.Identifier
+			title =         f"{name} ({library})"
+			directive =     f".. vhdl:{directiveName}:: {library}.{name}\n   :design: {self._designName}\n"
+			for optionName, value in self._unitOptions.get(directiveName, {}).items():
+				directive += f"   :{optionName}:\n" if value is None else f"   :{optionName}: {value}\n"
 
 		self._ParseReST(sphinxApplication, document, f"{title}\n{'#' * len(title)}\n\n{directive}")
 
