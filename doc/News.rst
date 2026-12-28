@@ -14,6 +14,10 @@ Version 0.4.0 (2026)
    .. rubric:: Changes
 
    * pyVHDLModel 0.48 is required.
+   * New key ``version`` of a design in ``vhdl_designs``: the VHDL version of its source files, ``"2008"`` (default) or
+     ``"2019"``.
+   * A design with a source file, which can't be read, is logged as an error naming the file and GHDL's messages. It
+     ended the build with an exception.
    * ``vhdl:entity`` and ``vhdl:package`` show the mode view indication of a port or parameter as it's declared, e.g.
      ``view Source of T_STREAM``, or ``view (Source) of T_STREAMS`` for an array. ``vhdl:symbol`` writes the name of an
      array's mode view in parentheses.

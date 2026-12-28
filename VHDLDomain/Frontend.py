@@ -48,13 +48,14 @@ its libraries with their source files:
 
 The directory is relative to the Sphinx source directory; a file is relative to the directory and may be a glob
 pattern. With the key ``pages`` - a document name, e.g. ``"StopWatch"`` -, the design gets a generated page per library
-and design unit below that document name (see :mod:`VHDLDomain.Pages`). The frontend - pyGHDL.dom, the only one keeping
+and design unit below that document name (see :mod:`VHDLDomain.Pages`). The key ``version`` - ``"2008"`` (default) or
+``"2019"`` - is the VHDL version of the files. The frontend - pyGHDL.dom, the only one keeping
 the comments a documentation is extracted from - parses the files into a :class:`pyVHDLModel.Design` and analyzes it.
 """
 from __future__            import annotations
 
 from pathlib               import Path
-from typing                import Any, Mapping, Optional as Nullable
+from typing                import Any, ClassVar, Mapping, Optional as Nullable
 
 from sphinx.errors         import ExtensionError
 
@@ -63,7 +64,7 @@ from pyTooling.Decorators  import export, readonly
 from pyTooling.Exceptions  import MissingDependencyError
 from pyTooling.MetaClasses import ExtendedType
 
-from pyVHDLModel           import Design
+from pyVHDLModel           import Design, VHDLVersion
 
 
 @export
@@ -81,22 +82,35 @@ class DesignConfigurationError(VHDLDomainException):
 
 
 @export
+class SourceFileError(VHDLDomainException):
+	"""
+	A design's source file can't be read.
+
+	The file has a syntax error, or it needs another VHDL version. The notes are the frontend's messages.
+	"""
+
+
+@export
 class DesignConfiguration(metaclass=ExtendedType, slots=True):
 	"""
 	A design declared in ``vhdl_designs``: its name, the directory of its source files, and its libraries' files.
 	"""
 
+	_VERSIONS: ClassVar[tuple[VHDLVersion, ...]] = (VHDLVersion.VHDL2008, VHDLVersion.VHDL2019)  #: The VHDL versions supported by the frontend.
+
 	_name:      str                    #: Name of the design, the key in ``vhdl_designs``.
 	_directory: Path                   #: Directory of the source files.
 	_libraries: dict[str, list[Path]]  #: Source files, by library name, in declaration order.
 	_pages:     Nullable[str]          #: Document name the design's pages are generated below, or ``None`` for none.
+	_version:   VHDLVersion            #: VHDL version of the source files.
 
 	def __init__(
 		self,
 		name:      str,
 		directory: Path,
 		libraries: Mapping[str, list[Path]],
-		pages:     Nullable[str] = None
+		pages:     Nullable[str] = None,
+		version:   VHDLVersion =   VHDLVersion.VHDL2008
 	) -> None:
 		"""
 		Initializes a design's configuration.
@@ -105,6 +119,7 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 		:param directory:   Directory of the source files.
 		:param libraries:   Source files, by library name.
 		:param pages:       Optional, document name the design's pages are generated below. Default: ``None``, no pages.
+		:param version:     Optional, VHDL version of the source files. Default: VHDL-2008.
 		:raises ValueError: If parameter 'name' is ``None`` or empty.
 		:raises TypeError:  If parameter 'name' is not of type :class:`str`.
 		:raises ValueError: If parameter 'directory' is ``None``.
@@ -112,6 +127,9 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 		:raises ValueError: If parameter 'libraries' is ``None``.
 		:raises TypeError:  If parameter 'libraries' is not a mapping.
 		:raises TypeError:  If parameter 'pages' is not of type :class:`str`.
+		:raises ValueError: If parameter 'version' is ``None``.
+		:raises TypeError:  If parameter 'version' is not of type :class:`~pyVHDLModel.VHDLVersion`.
+		:raises ValueError: If parameter 'version' is neither VHDL-2008 nor VHDL-2019.
 		"""
 		if name is None:
 			raise ValueError("Parameter 'name' is None.")
@@ -141,10 +159,23 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(pages)}'.")
 			raise ex
 
+		if version is None:
+			raise ValueError("Parameter 'version' is None.")
+		elif not isinstance(version, VHDLVersion):
+			ex = TypeError("Parameter 'version' is not of type 'VHDLVersion'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(version)}'.")
+			raise ex
+		elif version not in self._VERSIONS:
+			ex = ValueError("Parameter 'version' is not supported.")
+			ex.add_note(f"Got value '{version.name}'.")
+			ex.add_note(f"Supported versions: {', '.join(supported.name for supported in self._VERSIONS)}")
+			raise ex
+
 		self._name =      name
 		self._directory = directory
 		self._libraries = {libraryName: list(files) for libraryName, files in libraries.items()}
 		self._pages =     pages
+		self._version =   version
 
 	@classmethod
 	def Parse(cls, name: Any, value: Any, sourceDirectory: Path) -> DesignConfiguration:
@@ -152,14 +183,15 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 		Read a design's entry of ``vhdl_designs``.
 
 		:param name:                      The entry's key, the design's name.
-		:param value:                     The entry's value, a mapping with the keys ``directory``, ``libraries`` and
-		                                  ``pages``.
+		:param value:                     The entry's value, a mapping with the keys ``directory``, ``libraries``, ``pages``
+		                                  and ``version``.
 		:param sourceDirectory:           The Sphinx source directory, which ``directory`` is relative to.
 		:returns:                         The design's configuration.
 		:raises DesignConfigurationError: If the key isn't a string.
 		:raises DesignConfigurationError: If the key is empty.
 		:raises DesignConfigurationError: If the value isn't a mapping.
-		:raises DesignConfigurationError: If the value has a key other than ``directory``, ``libraries`` and ``pages``.
+		:raises DesignConfigurationError: If the value has a key other than ``directory``, ``libraries``, ``pages`` and
+		                                  ``version``.
 		:raises DesignConfigurationError: If ``directory`` isn't a string or a path.
 		:raises DesignConfigurationError: If ``libraries`` isn't a mapping.
 		:raises DesignConfigurationError: If a library name isn't a string, or is empty.
@@ -167,6 +199,8 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 		:raises DesignConfigurationError: If ``pages`` isn't a string.
 		:raises DesignConfigurationError: If ``pages`` isn't a relative document name. |br|
 		                                  Use a name like 'designs/StopWatch', separated by '/', without '.' or '..'.
+		:raises DesignConfigurationError: If ``version`` isn't a string or an integer.
+		:raises DesignConfigurationError: If ``version`` isn't a VHDL version supported by the frontend.
 		"""
 		if not isinstance(name, str):
 			ex = DesignConfigurationError("vhdl_designs: Design name is not a string.")
@@ -180,10 +214,10 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(value)}'.")
 			raise ex
 
-		if len(unknownKeys := set(value) - {"directory", "libraries", "pages"}) > 0:
+		if len(unknownKeys := set(value) - {"directory", "libraries", "pages", "version"}) > 0:
 			keys = ", ".join(sorted(map(repr, unknownKeys)))
 			ex = DesignConfigurationError(f"vhdl_designs['{name}']: Unknown key(s) {keys}.")
-			ex.add_note("Allowed keys: 'directory', 'libraries', 'pages'")
+			ex.add_note("Allowed keys: 'directory', 'libraries', 'pages', 'version'")
 			raise ex
 
 		directory = value.get("directory", ".")
@@ -235,7 +269,24 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 
 			pages = "/".join(parts)
 
-		return cls(name, (sourceDirectory / directory).resolve(), files, pages)
+		version = value.get("version", "2008")
+		if not isinstance(version, (int, str)):
+			ex = DesignConfigurationError(f"vhdl_designs['{name}'].version: Value is not a string or an integer.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(version)}'.")
+			raise ex
+
+		try:
+			vhdlVersion = VHDLVersion.Parse(version)
+			isSupported = vhdlVersion in cls._VERSIONS
+		except ValueError:
+			isSupported = False
+
+		if not isSupported:
+			ex = DesignConfigurationError(f"vhdl_designs['{name}'].version: VHDL version '{version}' is not supported.")
+			ex.add_note(f"Supported versions: {', '.join(repr(str(supported.value)) for supported in cls._VERSIONS)}")
+			raise ex
+
+		return cls(name, (sourceDirectory / directory).resolve(), files, pages, vhdlVersion)
 
 	@readonly
 	def Name(self) -> str:
@@ -263,6 +314,15 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 		:returns: The document name, or ``None`` if the design has no pages.
 		"""
 		return self._pages
+
+	@readonly
+	def Version(self) -> VHDLVersion:
+		"""
+		Read-only property to access the VHDL version of the source files (:attr:`_version`).
+
+		:returns: The VHDL version.
+		"""
+		return self._version
 
 	@readonly
 	def Libraries(self) -> dict[str, list[Path]]:
@@ -317,20 +377,31 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 		:returns:                         The analyzed design.
 		:raises MissingDependencyError:   If pyGHDL isn't installed.
 		:raises DesignConfigurationError: If a declared file doesn't exist, or a pattern matches no file.
+		:raises SourceFileError:          If a source file can't be read, e.g. because of a syntax error.
 		"""
 		try:
+			from pyGHDL.dom             import DOMException
 			from pyGHDL.dom.NonStandard import Design as GHDLDesign, Document as GHDLDocument
 		except ImportError as ex:
 			raise MissingDependencyError(dependency="pyGHDL") from ex
 
 		sourceFiles = self.SourceFiles()
 
-		design = GHDLDesign(self._name)
+		design = GHDLDesign(self._name, vhdlVersion=self._version)
 		design.LoadDefaultLibraries()
 		for libraryName, files in sourceFiles.items():
 			library = design.GetLibrary(libraryName)
 			for file in files:
-				design.AddDocument(GHDLDocument(file), library)
+				try:
+					document = GHDLDocument(file, vhdlVersion=self._version)
+				except DOMException as cause:
+					ex = SourceFileError(f"File '{file}' can't be read as VHDL-{self._version.value}: {cause}")
+					for error in getattr(cause.__cause__, "InternalErrors", None) or ():
+						ex.add_note(error.replace("????", file.name, 1))
+
+					raise ex from cause
+
+				design.AddDocument(document, library)
 
 		design.Analyze()
 

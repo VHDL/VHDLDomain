@@ -26,6 +26,9 @@ a documentation is extracted from - into a :class:`pyVHDLModel.Design`, which is
 ``pages``
   Optional, the document name the design's pages are generated below, e.g. ``"designs/StopWatch"``: a page per
   library and per design unit (see :ref:`CONFIG/pages`).
+``version``
+  Optional, the VHDL version of the source files: ``"2008"`` or ``"2019"``. Default: ``"2008"``. Mode views need
+  ``"2019"``.
 
 .. code-block:: Python
 
@@ -39,8 +42,8 @@ a documentation is extracted from - into a :class:`pyVHDLModel.Design`, which is
      },
    }
 
-A design, which can't be read - a malformed entry, a missing file, pyGHDL not installed -, is logged as an error;
-the build goes on, and a directive describing the design warns on its own.
+A design, which can't be read - a malformed entry, a missing file, a syntax error in a file, pyGHDL not installed -, is
+logged as an error; the build goes on, and a directive describing the design warns on its own.
 
 .. _CONFIG/pages:
 
