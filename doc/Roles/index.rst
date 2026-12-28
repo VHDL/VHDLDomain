@@ -83,6 +83,10 @@ Declarations
 
    Refer to a component, e.g. ``StopWatch_pkg.seg7_Encoder``.
 
+.. rst:role:: vhdl:view
+
+   Refer to a mode view (VHDL-2019), e.g. ``Streams_pkg.Source``.
+
 .. rst:role:: vhdl:func
 
    Refer to a function, optionally with its signature. A method of a protected type is named after the type, e.g.

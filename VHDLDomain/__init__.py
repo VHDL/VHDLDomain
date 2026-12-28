@@ -50,7 +50,7 @@ design, a library or a design unit from the model, and a role refers to what a d
   ``vhdl:configuration``, ``vhdl:symbol``
 * Roles: ``:vhdl:design:``, ``:vhdl:lib:``, ``:vhdl:ctx:``, ``:vhdl:ent:``, ``:vhdl:arch:``, ``:vhdl:pack:``,
   ``:vhdl:config:``, ``:vhdl:type:``, ``:vhdl:const:``, ``:vhdl:sig:``, ``:vhdl:var:``, ``:vhdl:comp:``,
-  ``:vhdl:func:``, ``:vhdl:proc:``, ``:vhdl:generic:``, ``:vhdl:port:``
+  ``:vhdl:view:``, ``:vhdl:func:``, ``:vhdl:proc:``, ``:vhdl:generic:``, ``:vhdl:port:``
 * Indices: ``vhdl-entities``, ``vhdl-packages``, ``vhdl-subprograms``, ``vhdl-types``
 * Configuration values ``vhdl_designs``, ``vhdl_architectures``, ``vhdl_architecture_descriptions``,
   ``vhdl_reference_popups``, ``vhdl_style``, ``vhdl_add_library_names``, ``vhdl_undoc_members``, ``vhdl_doc_syntax``
@@ -137,6 +137,7 @@ OBJECT_TYPES: dict[str, str] = {
 	"signal":        "signal",
 	"variable":      "shared variable",
 	"component":     "component",
+	"view":          "mode view",
 	"function":      "function",
 	"procedure":     "procedure",
 	"generic":       "generic",
@@ -157,6 +158,7 @@ ROLES: dict[str, tuple[str, ...]] = {
 	"sig":     ("signal", ),
 	"var":     ("variable", ),
 	"comp":    ("component", ),
+	"view":    ("view", ),
 	"func":    ("function", ),
 	"proc":    ("procedure", ),
 	"generic": ("generic", ),

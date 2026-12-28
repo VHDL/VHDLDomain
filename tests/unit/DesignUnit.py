@@ -862,13 +862,87 @@ class ModeViews(DesignUnitProject):
 		self.assertEqual([], self._warningLines())
 		html = self._html("page")
 		for text in (
-			'<span class="pre">view</span> <span class="pre">(Source)</span> <span class="pre">of</span> '
-			'<span class="pre">T_STREAMS</span></em>',
+			'<span class="pre">of</span> <span class="pre">T_STREAMS</span></em>',
 			"<strong>S</strong> : <em>view (Source) of T_STREAMS</em> – Streams.</p>",
 			'<strong>S</strong> : <em>view Source of <span class="vhdl-popup-anchor">',
 		):
 			with self.subTest(text=text):
 				self.assertIn(text, html)
+
+
+class ModeViewDeclarations(DesignUnitProject):
+	"""Package ``Busses`` declaring a mode view ``Source`` and a mode view ``Master`` using it, and an entity."""
+
+	_CONF: ClassVar[str] = CONF.replace(
+		"from pyVHDLModel.Name          import SimpleName\n",
+		dedent("""\
+			from pyVHDLModel.Interface     import ArrayModeViewElement, ModeViewDeclaration, PortRecordViewSignalInterfaceItem
+			from pyVHDLModel.Interface     import RecordModeViewElement, SimpleModeViewElement
+			from pyVHDLModel.Name          import AttributeName, SimpleName
+			from pyVHDLModel.Symbol        import ModeViewSymbol
+		""")
+	).replace(
+		"""	document._AddDesignUnit(Entity("Adder"))\n""",
+		"""	document._AddDesignUnit(Entity("Adder"))
+	document._AddDesignUnit(Package("Busses", declaredItems=[
+		RecordType("T_STREAM", [RecordTypeElement(("Data", "Valid", "Ready"), subtype("bit"))]),
+		ModeViewDeclaration("Source", subtype("T_STREAM"), [
+			SimpleModeViewElement(("Data", "Valid"), Mode.Out, "-- The value."),
+			SimpleModeViewElement(("Ready", ), Mode.In),
+		], "-- A stream's source."),
+		ModeViewDeclaration("Master", subtype("T_BUS"), [
+			RecordModeViewElement(("Request", ), ModeViewSymbol(SimpleName("Source"))),
+			ArrayModeViewElement(("Responses", ), ModeViewSymbol(AttributeName("converse", SimpleName("Source")))),
+		]),
+	]))
+	document._AddDesignUnit(Entity("Bridge", portItems=[
+		PortRecordViewSignalInterfaceItem(("A", ), ModeViewSymbol(SimpleName("Source"))),
+	]))\n"""
+	)  #: The project's :file:`conf.py`.
+
+	def test_Objects(self) -> None:
+		"""A mode view is an object of the domain; its elements aren't."""
+		domain = self._page(".. vhdl:package:: Busses\n\n:vhdl:view:`Source` :vhdl:view:`Busses.Master`\n")
+
+		self.assertEqual([], self._warningLines())
+		self.assertEqual(
+			{
+				("package", "demo.lib_a.busses"),
+				("type",    "demo.lib_a.busses.t_stream"),
+				("view",    "demo.lib_a.busses.source"),
+				("view",    "demo.lib_a.busses.master"),
+			},
+			set(domain.Objects)
+		)
+
+	def test_Elements(self) -> None:
+		"""An element shows its mode, or its mode view, which refers to the mode view's description."""
+		self._page(".. vhdl:package:: Busses\n", vhdl_reference_popups=False)
+
+		html = self._html("page")
+		reference = (
+			'<a class="reference internal" href="#vhdl-view-demo.lib_a.busses.source" '
+			'title="view Source of T_STREAM">Source</a>'
+		)
+		for text in (
+			"<p>A stream’s source.</p>",
+			"<strong>Data, Valid</strong> : <em>out</em> – The value.</p>",
+			"<strong>Ready</strong> : <em>in</em></p>",
+			f"<strong>Request</strong> : <em>view {reference}</em></p>",
+			f"<strong>Responses</strong> : <em>view ({reference}'converse)</em></p>",
+		):
+			with self.subTest(text=text):
+				self.assertIn(text, html)
+
+	def test_Port(self) -> None:
+		"""A port's mode view refers to the mode view's description."""
+		self._page(".. vhdl:package:: Busses\n\n.. vhdl:entity:: Bridge\n", vhdl_reference_popups=False)
+
+		self.assertEqual([], self._warningLines())
+		self.assertIn(
+			'<strong>A</strong> : <em>view <a class="reference internal" href="#vhdl-view-demo.lib_a.busses.source"',
+			self._html("page")
+		)
 
 
 class UndocumentedMembers(DesignUnitProject):

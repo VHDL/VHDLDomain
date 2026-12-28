@@ -56,11 +56,14 @@ from pyTooling.MetaClasses       import abstractmethod
 from pyVHDLModel                 import Library
 from pyVHDLModel.Base            import DocumentedEntityMixin
 from pyVHDLModel.DesignUnit      import Component, Configuration, Context, DesignUnit, Entity, Package
-from pyVHDLModel.Interface       import GenericConstantInterfaceItem, GenericFunctionInterfaceItem, \
-                                        GenericInterfaceItemMixin, GenericPackageInterfaceItem, \
-                                        GenericTypeInterfaceItem, InterfaceItemWithModeMixin, ModeViewIndicationMixin, \
-                                        ParameterArrayViewSignalInterfaceItem, ParameterInterfaceItemMixin, \
-                                        PortArrayViewSignalInterfaceItem, PortInterfaceItemMixin
+from pyVHDLModel.Interface       import ArrayModeViewElement, CompositeModeViewElement, GenericConstantInterfaceItem, \
+                                        GenericFunctionInterfaceItem, GenericInterfaceItemMixin, \
+                                        GenericPackageInterfaceItem, GenericTypeInterfaceItem, \
+                                        InterfaceItemWithModeMixin, ModeViewDeclaration, ModeViewElement, \
+                                        ModeViewIndicationMixin, ParameterArrayViewSignalInterfaceItem, \
+                                        ParameterInterfaceItemMixin, PortArrayViewSignalInterfaceItem, \
+                                        PortInterfaceItemMixin, SimpleModeViewElement
+from pyVHDLModel.Name            import AttributeName, Name
 from pyVHDLModel.Object          import Constant, DeferredConstant, SharedVariable, Signal, WithDefaultExpressionMixin
 from pyVHDLModel.Subprogram      import Function, Procedure, Subprogram
 from pyVHDLModel.Symbol          import SubtypeSymbol
@@ -367,38 +370,45 @@ class DesignUnitDirective(VHDLDirective):
 
 	def _TypeReferences(self, text: str, element: object, qualifiedName: str) -> list[Node]:
 		"""
-		Write the VHDL text of a declaration, its type marks referring to the types' descriptions.
+		Write the VHDL text of a declaration, its type marks and mode view names referring to the descriptions.
 
 		The type marks are the names of the subtypes the model element refers to: an object's or interface item's subtype,
 		a function's return type, an array's element type, a subtype's type, an access or file type's designated subtype.
-		Each is a reference by role ``:vhdl:type:``, in the design and library of the unit; a type mark of an undescribed
-		type, e.g. ``std_logic``, or of several described types, stays text without a warning.
+		Each is a reference by role ``:vhdl:type:``, in the design and library of the unit; the name of a mode view, a port,
+		parameter or element of a mode view is declared with, is one by role ``:vhdl:view:``. A name of an undescribed
+		declaration, e.g. ``std_logic``, or of several described ones, stays text without a warning.
 
 		:param text:          The VHDL text, e.g. ``in unsigned(BITS - 1 downto 0)``.
 		:param element:       The model element the text is written from.
 		:param qualifiedName: The qualified name of the unit or declaration, giving the design and library.
 		:returns:             The text and reference nodes.
 		"""
-		typeMarks: set[str] = set()
+		roles: dict[str, str] = {}
 		for fieldName in ("Subtype", "ReturnType", "ElementType", "Type", "DesignatedSubtype"):
 			if isinstance(symbol := getattr(element, fieldName, None), SubtypeSymbol):
-				typeMarks.add(symbol.TypeMark.lower())
+				roles[symbol.TypeMark.lower()] = "type"
 
-		if len(typeMarks) == 0:
+		if (modeViewName := self._ModeViewName(element)) is not None:
+			while isinstance(modeViewName, AttributeName):
+				modeViewName = modeViewName.Prefix
+
+			roles[str(modeViewName).lower()] = "view"
+
+		if len(roles) == 0:
 			return [nodes.Text(text)]
 
 		designName, libraryName, _ = qualifiedName.split(".", 2)
 		result: list[Node] = []
 		position = 0
 		for match in _NAME.finditer(text):
-			if (name := match.group()).lower() not in typeMarks:
+			if (role := roles.get((name := match.group()).lower(), None)) is None:
 				continue
 
 			if match.start() > position:
 				result.append(nodes.Text(text[position:match.start()]))
 
 			reference = addnodes.pending_xref(
-				"", nodes.Text(name), refdomain="vhdl", reftype="type", reftarget=name, refexplicit=True, refwarn=False,
+				"", nodes.Text(name), refdomain="vhdl", reftype=role, reftarget=name, refexplicit=True, refwarn=False,
 				refdoc=self.env.docname
 			)
 			reference["vhdl:design"] =   designName
@@ -466,7 +476,25 @@ class DesignUnitDirective(VHDLDirective):
 			for identifier in item.Identifiers
 		)
 
-	def _SubtypeOrModeView(self, item: PortInterfaceItemMixin | ParameterInterfaceItemMixin) -> str:
+	@staticmethod
+	def _ModeViewName(element: object) -> Nullable[Name]:
+		"""
+		Return the name of the mode view, a port, parameter or element of a mode view is declared with.
+
+		:param element: The model element.
+		:returns:       The mode view's name, e.g. ``V'converse``, or ``None`` if it isn't declared with a mode view.
+		"""
+		if isinstance(element, ModeViewIndicationMixin):
+			return element.ModeViewIndication.Name
+		elif isinstance(element, CompositeModeViewElement):
+			return element.ModeViewName.Name
+
+		return None
+
+	def _SubtypeOrModeView(
+		self,
+		item: PortInterfaceItemMixin | ParameterInterfaceItemMixin | CompositeModeViewElement
+	) -> str:
 		"""
 		Write a port's or parameter's subtype, or - if it's declared with a mode view - its mode view indication.
 
@@ -474,15 +502,17 @@ class DesignUnitDirective(VHDLDirective):
 
 		**Format:** ``unsigned(7 downto 0)``, ``view Source``, ``view Source of Stream`` or ``view (Source) of Streams``
 
-		:param item: The port or parameter.
+		:param item: The port or parameter, or an element of a mode view, which is declared with a mode view itself.
 		:returns:    The VHDL text, or an empty string if the item has no subtype.
 		"""
 		subtype = "" if (symbol := getattr(item, "Subtype", None)) is None else self._Format(symbol)
-		if not isinstance(item, ModeViewIndicationMixin):
+		if (modeViewName := self._ModeViewName(item)) is None:
 			return subtype
 
-		modeView = self._Format(item.ModeViewIndication)
-		if isinstance(item, (PortArrayViewSignalInterfaceItem, ParameterArrayViewSignalInterfaceItem)):
+		modeView = str(modeViewName)
+		if isinstance(
+			item, (PortArrayViewSignalInterfaceItem, ParameterArrayViewSignalInterfaceItem, ArrayModeViewElement)
+		):
 			modeView = f"({modeView})"
 
 		return f"view {modeView}" if subtype == "" else f"view {modeView} of {subtype}"
@@ -647,19 +677,19 @@ class EntityDirective(DesignUnitDirective):
 class PackageDirective(DesignUnitDirective):
 	"""
 	The directive ``vhdl:package``: a package's declaration, documentation, generics, and - in declaration order - its
-	types, subtypes, constants, signals, shared variables, components and subprograms.
+	types, subtypes, constants, signals, shared variables, components, mode views and subprograms.
 
 	.. code-block:: rst
 
 	   .. vhdl:package:: lib_Utilities.Utilities_pkg
 
 	Each declaration is an object of the domain: ``:vhdl:type:`Utilities_pkg.freq```,
-	``:vhdl:const:`Utilities_pkg.IS_SIMULATION```, ``:vhdl:comp:`Utilities_pkg.Debouncer``` and
-	``:vhdl:func:`Utilities_pkg.to_index(natural, positive)```. A subprogram's qualified name ends in its signature, the
-	type marks of its parameters. A protected type's methods are objects too, named after the type:
-	``:vhdl:proc:`T_ERROR_COUNTER.Increment```. A component's generics and ports are no objects: a reference to a port
-	names the entity's port. Option ``:style:`` - default: ``vhdl_style`` - selects the style of the interface lists, see
-	:class:`InterfaceStyle`.
+	``:vhdl:const:`Utilities_pkg.IS_SIMULATION```, ``:vhdl:comp:`Utilities_pkg.Debouncer```,
+	``:vhdl:view:`Streams_pkg.Source``` and ``:vhdl:func:`Utilities_pkg.to_index(natural, positive)```. A subprogram's
+	qualified name ends in its signature, the type marks of its parameters. A protected type's methods are objects too,
+	named after the type: ``:vhdl:proc:`T_ERROR_COUNTER.Increment```. A component's generics and ports are no objects: a
+	reference to a port names the entity's port. Option ``:style:`` - default: ``vhdl_style`` - selects the style of the
+	interface lists, see :class:`InterfaceStyle`.
 
 	A declaration - or method - without documentation comment is described only with ``:undoc-members:``, the default
 	of ``vhdl_undoc_members``; ``:no-undoc-members:`` leaves it out, as Sphinx' autodoc does. An interface - generics,
@@ -735,6 +765,8 @@ class PackageDirective(DesignUnitDirective):
 				self._Objects(content, "variable", ["shared", "variable"], qualifiedName, item)
 			elif isinstance(item, Component):
 				self._Component(content, qualifiedName, item)
+			elif isinstance(item, ModeViewDeclaration):
+				self._ModeView(content, qualifiedName, item)
 			elif isinstance(item, (Function, Procedure)):
 				self._Subprogram(content, qualifiedName, item)
 
@@ -901,6 +933,30 @@ class PackageDirective(DesignUnitDirective):
 
 		if fields is not None:
 			componentContent += fields
+
+	def _ModeView(self, content: addnodes.desc_content, qualifiedName: str, item: ModeViewDeclaration) -> None:
+		"""
+		Write a mode view declaration (VHDL-2019): the subtype it applies to and its elements.
+
+		An element shows its mode, or the mode view it's declared with, e.g. ``view Source`` or ``view (Source)``.
+
+		:param content:       The package's description content.
+		:param qualifiedName: The package's qualified name.
+		:param item:          The mode view.
+		"""
+		entries: list[tuple[Iterable[str], str, str, ModeViewElement]] = []
+		for element in item.Elements:
+			mode = str(element.Mode) if isinstance(element, SimpleModeViewElement) else self._SubtypeOrModeView(element)
+			entries.append((element.Identifiers, mode, "", element))
+
+		subtype =     self._TypeReferences(f" of {self._Format(item.Subtype)}", item, qualifiedName)
+		viewContent = self._Declaration(
+			content, "view", qualifiedName, item.Identifier, [addnodes.desc_annotation("", "", *subtype)],
+			item.Documentation,
+			members=self._PopupMembers("Elements", [f"{', '.join(names)} : {mode}" for names, mode, *_ in entries])
+		)
+		if len(entries) > 0:
+			viewContent += self._FieldList(self._InterfaceField("Elements", None, qualifiedName, entries))
 
 	def _Objects(
 		self,
