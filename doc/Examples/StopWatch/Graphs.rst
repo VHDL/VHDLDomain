@@ -12,7 +12,7 @@ picture next to the reStructuredText of its directive.
 Hierarchy
 *********
 
-The whole hierarchy: the top-level ``toplevel``, its architecture, and the entities it instantiates, down to the
+The whole hierarchy: the top-level ``toplevel`` with its architecture, and the entities it instantiates, down to the
 counters.
 
 .. tab-set::

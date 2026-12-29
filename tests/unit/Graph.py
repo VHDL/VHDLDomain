@@ -36,10 +36,11 @@ The design is built by hand - no frontend needed - and analyzed by pyVHDLModel, 
 from pathlib                        import Path
 from typing                         import Optional as Nullable
 
-from pyTooling.Cartesian2D.Drawing  import CurrentColor, Fill, RGBAColor
+from pyTooling.Cartesian2D          import Size2D
+from pyTooling.Cartesian2D.Drawing  import CurrentColor, Fill, RGBAColor, Rectangle, Text
 from pyTooling.Cartesian2D.Groups   import Canvas2D
 from pyTooling.Graph                import Graph, Vertex
-from pyTooling.Graph.Layout         import GraphLayout
+from pyTooling.Graph.Layout         import GraphLayout, LayoutDirection
 from pyTooling.Graph.Layout.Layered import LayeredLayout
 from pyTooling.Sphinx.Drawing       import LegendPosition
 from pyTooling.Testing              import Testcase
@@ -53,7 +54,8 @@ from pyVHDLModel.Symbol             import AllPackageMembersReferenceSymbol, Com
                                            EntityInstantiationSymbol, EntitySymbol, LibraryReferenceSymbol, \
                                            PackageSymbol
 
-from VHDLDomain.Graph               import DesignGraphBuilder, FollowEdges, declaringVertex, selectPortion, vertexLabel
+from VHDLDomain.Graph               import DesignGraphBuilder, EntityWithArchitecture, FollowEdges, declaringVertex, \
+                                           joinArchitectures, selectPortion, vertexLabel
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -314,6 +316,54 @@ class Portions(Testcase):
 		self.assertEqual(["Got type 'str'."], context.exception.__notes__)
 
 
+class JoinedArchitectures(Testcase):
+	def test_OnlyArchitecture(self) -> None:
+		"""An entity and its only architecture are one vertex; the instantiation is the only edge."""
+		graph = joinArchitectures(demo().HierarchyGraph.IterateVertices())
+
+		pairs = [(vertex.Value.Entity.ID, vertex.Value.Architecture.ID) for vertex in graph.IterateVertices()]
+		self.assertEqual([("lib_a.leaf", "lib_a.leaf(rtl)"), ("lib_b.top", "lib_b.top(rtl)")], pairs)
+		self.assertEqual(
+			[("lib_b.top", "lib_a.leaf")], [(edge.Source.ID, edge.Destination.ID) for edge in graph.IterateEdges()]
+		)
+
+	def test_NotDrawn(self) -> None:
+		"""An entity, whose architecture isn't drawn, stays a vertex of its own."""
+		hierarchy = demo().HierarchyGraph
+		graph =     joinArchitectures([hierarchy.GetVertexByID("lib_a.leaf"), hierarchy.GetVertexByID("lib_b.top(rtl)")])
+
+		self.assertEqual(["lib_A.Leaf", "lib_B.Top(rtl)"], [vertexLabel(vertex) for vertex in graph.IterateVertices()])
+		self.assertEqual(1, graph.EdgeCount)
+
+	def test_SeveralArchitectures(self) -> None:
+		"""An entity with two architectures isn't joined, even if only one of them is drawn."""
+		hierarchy =      demo().HierarchyGraph
+		leaf =           hierarchy.GetVertexByID("lib_a.leaf")
+		second =         Vertex("lib_a.leaf(sim)", value=hierarchy.GetVertexByID("lib_a.leaf(rtl)").Value, graph=hierarchy)
+		second["kind"] = DependencyGraphVertexKind.Architecture
+		leaf.EdgeToVertex(second)
+
+		for vertices, edges in (
+			([leaf, second],                                              1),
+			([leaf, second, hierarchy.GetVertexByID("lib_a.leaf(rtl)")], 2)
+		):
+			with self.subTest(vertices=len(vertices)):
+				graph = joinArchitectures(vertices)
+
+				self.assertEqual(len(vertices), graph.VertexCount)
+				self.assertEqual(edges, graph.EdgeCount)
+
+	def test_Recursion(self) -> None:
+		"""An architecture instantiating its own entity is a loop at the joined vertex."""
+		hierarchy = demo().HierarchyGraph
+		vertices =  [hierarchy.GetVertexByID("lib_a.leaf"), hierarchy.GetVertexByID("lib_a.leaf(rtl)")]
+		vertices[1].EdgeToVertex(vertices[0])
+
+		(edge, ) = joinArchitectures(vertices).IterateEdges()
+
+		self.assertIs(edge.Source, edge.Destination)
+
+
 class Options(Testcase):
 	def test_FollowEdges(self) -> None:
 		self.assertIs(FollowEdges.Uses, FollowEdges.Parse(None))
@@ -348,6 +398,28 @@ class Builder(Testcase):
 		for group in canvas.Children[:layout.RouteCount]:
 			line, arrowhead = group.Children
 			self.assertIs(CurrentColor(), line.Stroke.Color)
+
+	def test_JoinedArchitecture(self) -> None:
+		"""An entity and its architecture are two boxes of the same width, which touch each other."""
+		graph = joinArchitectures(demo().HierarchyGraph.IterateVertices())
+		for direction, names in (
+			(LayoutDirection.TopToBottom, ["lib_B.Top", "lib_B.Top(rtl)"]),
+			(LayoutDirection.BottomToTop, ["lib_B.Top(rtl)", "lib_B.Top"])
+		):
+			with self.subTest(direction=direction):
+				layout = LayeredLayout(direction=direction, label=lambda vertex: "", size=lambda vertex: Size2D(100, 36))
+				canvas = DesignGraphBuilder().Build(layout.Compute(graph))
+
+				shapes = canvas.Children
+				texts =  [shape for shape in shapes if isinstance(shape, Text) and shape.Content in names]
+				upper, lower = (shapes[shapes.index(text) - 1] for text in texts)
+				self.assertEqual(names, [text.Content for text in texts])
+				self.assertIsInstance(upper, Rectangle)
+				self.assertIsInstance(lower, Rectangle)
+				self.assertEqual({"#dcffdc", "#fff0d2"}, {upper.Fill.Color.ToHex(), lower.Fill.Color.ToHex()})
+				self.assertEqual(upper.BoundingBox.MinX, lower.BoundingBox.MinX)
+				self.assertEqual(upper.BoundingBox.MaxX, lower.BoundingBox.MaxX)
+				self.assertEqual(upper.BoundingBox.MaxY, lower.BoundingBox.MinY)
 
 	def test_NoKind(self) -> None:
 		"""A box without kind is transparent, its label in the current color."""

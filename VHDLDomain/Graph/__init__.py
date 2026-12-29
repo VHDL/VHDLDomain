@@ -35,7 +35,8 @@ A design analyzed by pyVHDLModel holds three graphs of :mod:`pyTooling.Graph`, w
 vertices reached from a start vertex, optionally only up to a depth. :func:`vertexLabel` names a vertex as a design
 names its unit, e.g. ``lib_Utilities.Counter(rtl)`` or ``Counter(rtl)``. pyTooling's
 :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` lays the vertices out, and :class:`DesignGraphBuilder` draws the
-layout on a canvas, each box filled in the color of its kind.
+layout on a canvas, each box filled in the color of its kind. :func:`joinArchitectures` joins each entity with its only
+architecture, so they are drawn as one box with two parts.
 
 .. code-block:: python
 
@@ -47,16 +48,18 @@ layout on a canvas, each box filled in the color of its kind.
 """
 from __future__                     import annotations
 
-from typing                         import ClassVar, Iterable, Optional as Nullable
+from typing                         import Callable, ClassVar, Iterable, Optional as Nullable
 
 from pyTooling.Cartesian2D          import Offset2D, Point2D, Size2D
-from pyTooling.Cartesian2D.Drawing  import CurrentColor, Fill, Font, Rectangle, RGBAColor, Stroke, Text, VerticalAnchor
+from pyTooling.Cartesian2D.Drawing  import CurrentColor, Fill, Font, Rectangle, RGBAColor, Stroke, Text, \
+                                           TextAlignment, VerticalAnchor
 from pyTooling.Cartesian2D.Groups   import Canvas2D, Group2D
 from pyTooling.Common               import StringEnum, getFullyQualifiedName
-from pyTooling.Decorators           import export
-from pyTooling.Graph                import Vertex
-from pyTooling.Graph.Layout         import GraphLayout, VertexPlacement
+from pyTooling.Decorators           import export, readonly
+from pyTooling.Graph                import Graph, Vertex
+from pyTooling.Graph.Layout         import GraphLayout, LayoutDirection, VertexPlacement
 from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+from pyTooling.MetaClasses          import ExtendedType
 from pyTooling.Sphinx.Drawing       import LegendPosition
 
 from pyVHDLModel                    import DependencyGraphEdgeKind, DependencyGraphVertexKind
@@ -236,6 +239,105 @@ def selectPortion(
 
 
 @export
+class EntityWithArchitecture(metaclass=ExtendedType, slots=True):
+	"""
+	An entity and its only architecture, which are drawn as one box with a part per design unit.
+
+	It's the value of a vertex of the graph :func:`joinArchitectures` returns.
+	"""
+
+	_entity:       Vertex  #: The entity's vertex in the design's graph.
+	_architecture: Vertex  #: The architecture's vertex in the design's graph.
+
+	def __init__(self, entity: Vertex, architecture: Vertex) -> None:
+		"""
+		Initializes the pair of an entity and its architecture.
+
+		:param entity:       The entity's vertex in the design's graph.
+		:param architecture: The architecture's vertex in the design's graph.
+		:raises ValueError:  If parameter 'entity' is None.
+		:raises TypeError:   If parameter 'entity' is not of type :class:`~pyTooling.Graph.Vertex`.
+		:raises ValueError:  If parameter 'architecture' is None.
+		:raises TypeError:   If parameter 'architecture' is not of type :class:`~pyTooling.Graph.Vertex`.
+		"""
+		super().__init__()
+
+		for name, vertex in (
+			("entity",       entity),
+			("architecture", architecture)
+		):
+			if vertex is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(vertex, Vertex):
+				ex = TypeError(f"Parameter '{name}' is not of type 'Vertex'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(vertex)}'.")
+				raise ex
+
+		self._entity =       entity
+		self._architecture = architecture
+
+	@readonly
+	def Entity(self) -> Vertex:
+		"""
+		Read-only property to access the entity's vertex (:attr:`_entity`).
+
+		:returns: The vertex in the design's graph.
+		"""
+		return self._entity
+
+	@readonly
+	def Architecture(self) -> Vertex:
+		"""
+		Read-only property to access the architecture's vertex (:attr:`_architecture`).
+
+		:returns: The vertex in the design's graph.
+		"""
+		return self._architecture
+
+
+@export
+def joinArchitectures(vertices: Iterable[Vertex]) -> Graph:
+	"""
+	Return a graph for drawing a portion of a hierarchy graph: an entity and its only architecture are one vertex.
+
+	The value of such a vertex is an :class:`EntityWithArchitecture`. An entity with several architectures in the design
+	isn't joined, even if the portion has only one of them, nor is an entity, whose architecture isn't in the portion.
+
+	:param vertices: The vertices of the portion.
+	:returns:        The graph of the joined and the copied vertices, with the edges between them.
+	"""
+	portion = list(vertices)
+	drawn =   set(portion)
+	graph =   Graph()
+	joined: dict[Vertex, Vertex] = {}
+	for vertex in portion:
+		if vertex["kind"] is not DependencyGraphVertexKind.Entity:
+			continue
+
+		architectures = [edge.Destination for edge in vertex.IterateOutboundEdges()]
+		if len(architectures) == 1 and (architecture := architectures[0]) in drawn:
+			joinedVertex =         Vertex(vertex.ID, value=EntityWithArchitecture(vertex, architecture), graph=graph)
+			joined[vertex] =       joinedVertex
+			joined[architecture] = joinedVertex
+
+	for vertex in portion:
+		if vertex not in joined:
+			joined[vertex] = vertex.Copy(graph, copyDict=True)
+
+	for vertex in portion:
+		source = joined[vertex]
+		for edge in vertex.IterateOutboundEdges():
+			if (destination := edge.Destination) not in drawn:
+				continue
+			elif joined[destination] is source and vertex["kind"] is DependencyGraphVertexKind.Entity:
+				continue
+
+			source.EdgeToVertex(joined[destination])
+
+	return graph
+
+
+@export
 class DesignGraphBuilder(CanvasBuilder):
 	"""
 	Builds the canvas of a design's graph: each box filled in the color of its vertex' kind.
@@ -243,6 +345,9 @@ class DesignGraphBuilder(CanvasBuilder):
 	Lines and box outlines are drawn in :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor`, so an SVG picture takes
 	the text color of the page it is embedded in, also of a dark page. A label in a filled box is black, as the fills are
 	light colors; a box of a kind without color is transparent, its label in the current color.
+
+	A vertex of an entity and its architecture (:class:`EntityWithArchitecture`) is drawn as two boxes of the same width,
+	which touch each other.
 	"""
 
 	_FILLS: ClassVar[dict[DependencyGraphVertexKind, Fill]] = {
@@ -269,15 +374,58 @@ class DesignGraphBuilder(CanvasBuilder):
 		DependencyGraphVertexKind.Configuration: "Configuration",
 	}  #: The kinds' names in a legend, in the order they are listed.
 
-	def __init__(self) -> None:
+	_label: Callable[[Vertex], str]  #: Function returning the label of a design unit's vertex.
+
+	def __init__(self, label: Callable[[Vertex], str] = vertexLabel) -> None:
 		"""
 		Initializes a canvas builder drawing lines and labels in the current color.
+
+		:param label: Optional, function returning the label of a design unit's vertex, for the two boxes of an entity and
+		              its architecture. Default: :func:`vertexLabel`.
 		"""
 		super().__init__(
 			vertexStroke=Stroke(1, CurrentColor()),
 			labelFill=Fill(CurrentColor()),
 			edgeStroke=Stroke(1, CurrentColor())
 		)
+
+		self._label = label
+
+	def Build(self, layout: GraphLayout) -> Canvas2D[float]:
+		"""
+		Build a canvas from a graph layout, with two boxes for each entity joined with its architecture.
+
+		The entity's box is on the side, where the edges enter: below the architecture's box, if the edges point upwards,
+		otherwise above it.
+
+		:param layout: The layout to draw.
+		:returns:      A new canvas.
+		"""
+		canvas = super().Build(layout)
+		font =   layout.Font
+		for placement in layout.Placements:
+			if not isinstance(unit := placement.Vertex.Value, EntityWithArchitecture):
+				continue
+
+			isUpwards = layout.Direction is LayoutDirection.BottomToTop
+			box =       placement.BoundingBox
+			left =      box.MinX - layout.BoundingBox.MinX + self._margin
+			top =       box.MinY - layout.BoundingBox.MinY + self._margin
+			right =     left + box.MaxX - box.MinX
+			height =    (box.MaxY - box.MinY) / 2
+			for vertex in (unit.Architecture, unit.Entity) if isUpwards else (unit.Entity, unit.Architecture):
+				bottom = top + height
+				canvas.AddChild(Rectangle(
+					Point2D(left, top), Point2D(right, top), Point2D(right, bottom), Point2D(left, bottom),
+					stroke=self._vertexStroke, fill=self._FILLS[vertex["kind"]], value=vertex
+				))
+				canvas.AddChild(Text(
+					Point2D((left + right) / 2, (top + bottom) / 2), self._label(vertex),
+					font=font, alignment=TextAlignment.Center, anchor=VerticalAnchor.Middle, fill=self._FILLED_LABEL
+				))
+				top = bottom
+
+		return canvas
 
 	def _VertexFill(self, placement: VertexPlacement) -> Nullable[Fill]:
 		"""
@@ -322,7 +470,14 @@ class DesignGraphBuilder(CanvasBuilder):
 			raise ex
 
 		canvas = self.Build(layout)
-		drawn =  {placement.Vertex.get("kind", None) for placement in layout.Placements}
+		drawn =  set()
+		for placement in layout.Placements:
+			vertex = placement.Vertex
+			if isinstance(vertex.Value, EntityWithArchitecture):
+				drawn.update((DependencyGraphVertexKind.Entity, DependencyGraphVertexKind.Architecture))
+			else:
+				drawn.add(vertex.get("kind", None))
+
 		kinds =  [kind for kind in self._KIND_NAMES if kind in drawn]
 		if position is LegendPosition.Hidden or len(kinds) == 0:
 			return canvas

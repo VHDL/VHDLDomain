@@ -608,6 +608,9 @@ vhdl:hierarchy-graph
    Draw a design's hierarchy graph: an edge points from an entity to its architectures, and from an architecture to the
    entities it instantiates.
 
+   An entity and its only architecture are drawn as one box with two parts, without an edge between them. An entity with
+   several architectures has a box of its own, with an edge to the box of each architecture.
+
    The argument names an entity as ``[library.]entity`` or an architecture as ``[library.]entity(name)``; without
    library, it is looked up in the current library too.
 
