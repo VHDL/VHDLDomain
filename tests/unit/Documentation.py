@@ -159,15 +159,22 @@ class Converter(Testcase):
 		self.assertIn("github-task-list", result[2]["classes"])
 
 	def test_MissingDependency(self) -> None:
-		with patch.dict(modules, {"markdown_it": None}):
-			with self.assertRaises(MissingDependencyError) as context:
-				MarkdownConverter(DocumentationSyntax.Markdown)
+		for module, dependency, syntax in (
+			("markdown_it",         "markdown-it-py",  DocumentationSyntax.Markdown),
+			("mdit_py_plugins.gfm", "mdit-py-plugins", DocumentationSyntax.GFM)
+		):
+			with self.subTest(dependency=dependency):
+				with patch.dict(modules, {module: None}):
+					with self.assertRaises(MissingDependencyError) as context:
+						MarkdownConverter(syntax)
 
-		self.assertEqual("Optional dependency 'markdown-it-py' not installed.", str(context.exception))
-		self.assertEqual(
-			["Install 'markdown-it-py'.", "Or install VHDLDomain with extra 'VHDLDomain[markdown]'."],
-			context.exception.__notes__
-		)
+				self.assertEqual(f"Optional dependency '{dependency}' not installed.", str(context.exception))
+				self.assertEqual("VHDLDomain", context.exception.Package)
+				self.assertEqual("markdown", context.exception.Extra)
+				self.assertEqual(
+					[f"Either install VHDLDomain with extra 'VHDLDomain[markdown]' or install '{dependency}' directly."],
+					context.exception.__notes__
+				)
 
 
 class Directive(Project):
@@ -227,8 +234,8 @@ class Directive(Project):
 		self.assertEqual(
 			[
 				"/src/page.rst:8: WARNING: vhdl:entity: Documentation comments in 'gfm' written as text: Optional "
-				"dependency 'markdown-it-py' not installed. Install 'markdown-it-py'. Or install VHDLDomain with extra "
-				"'VHDLDomain[markdown]'. [vhdl.markdown]"
+				"dependency 'markdown-it-py' not installed. Either install VHDLDomain with extra 'VHDLDomain[markdown]' or "
+				"install 'markdown-it-py' directly. [vhdl.markdown]"
 			],
 			self._warningLines()
 		)

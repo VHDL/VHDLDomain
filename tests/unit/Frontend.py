@@ -242,6 +242,7 @@ class Load(Testcase):
 				configuration.Load()
 
 		self.assertIsInstance(context.exception.__cause__, ImportError)
+		self.assertEqual("VHDLDomain", context.exception.Package)
 
 	@skipUnless(pyGHDLIsUsable, "pyGHDL isn't installed, or doesn't import with this pyTooling and pyVHDLModel.")
 	def test_Version(self) -> None:  # pragma: no cover
