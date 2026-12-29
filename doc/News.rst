@@ -34,6 +34,11 @@ Version 0.4.0 (2026)
      ``view Source of T_STREAM``, or ``view (Source) of T_STREAMS`` for an array. ``vhdl:symbol`` writes the name of an
      array's mode view in parentheses.
 
+   .. rubric:: Bug Fixes
+
+   * The error about a missing package names VHDLDomain as the package needing it, instead of pyTooling: for pyGHDL,
+     markdown-it-py and mdit-py-plugins.
+
    .. rubric:: Documentation
 
    * The published documentation shows the StopWatch example: the documentation job installs pyGHDL from PyPI,

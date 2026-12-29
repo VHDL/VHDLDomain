@@ -46,7 +46,6 @@ from docutils.parsers.rst     import Parser
 from docutils.utils           import new_document
 from sphinx.errors            import ConfigError
 
-from pyTooling.Exceptions     import MissingDependencyError
 from pyTooling.Testing        import Testcase
 
 from VHDLDomain.Directive     import VHDLDirective
@@ -158,17 +157,6 @@ class Converter(Testcase):
 		self.assertIsInstance(result[2], nodes.bullet_list)
 		self.assertIn("github-task-list", result[2]["classes"])
 
-	def test_MissingDependency(self) -> None:
-		with patch.dict(modules, {"markdown_it": None}):
-			with self.assertRaises(MissingDependencyError) as context:
-				MarkdownConverter(DocumentationSyntax.Markdown)
-
-		self.assertEqual("Optional dependency 'markdown-it-py' not installed.", str(context.exception))
-		self.assertEqual(
-			["Install 'markdown-it-py'.", "Or install VHDLDomain with extra 'VHDLDomain[markdown]'."],
-			context.exception.__notes__
-		)
-
 
 class Directive(Project):
 	_CONF: ClassVar[str] = CONF  #: The project's :file:`conf.py`.
@@ -227,8 +215,8 @@ class Directive(Project):
 		self.assertEqual(
 			[
 				"/src/page.rst:8: WARNING: vhdl:entity: Documentation comments in 'gfm' written as text: Optional "
-				"dependency 'markdown-it-py' not installed. Install 'markdown-it-py'. Or install VHDLDomain with extra "
-				"'VHDLDomain[markdown]'. [vhdl.markdown]"
+				"dependency 'markdown-it-py' not installed. Either install VHDLDomain with extra 'VHDLDomain[markdown]' or "
+				"install 'markdown-it-py' directly. [vhdl.markdown]"
 			],
 			self._warningLines()
 		)

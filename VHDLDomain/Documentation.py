@@ -109,19 +109,15 @@ class MarkdownConverter(metaclass=ExtendedType, slots=True):
 
 		try:
 			from markdown_it         import MarkdownIt
-		except ImportError as cause:
-			ex = MissingDependencyError(dependency="markdown-it-py")
-			ex.add_note("Or install VHDLDomain with extra 'VHDLDomain[markdown]'.")
-			raise ex from cause
+		except ImportError as ex:
+			raise MissingDependencyError(dependency="markdown-it-py", extra="markdown", package="VHDLDomain") from ex
 
 		parser = MarkdownIt("commonmark", {"html": True})
 		if syntax is DocumentationSyntax.GFM:
 			try:
 				from mdit_py_plugins.gfm import gfm_plugin
-			except ImportError as cause:
-				ex = MissingDependencyError(dependency="mdit-py-plugins")
-				ex.add_note("Or install VHDLDomain with extra 'VHDLDomain[markdown]'.")
-				raise ex from cause
+			except ImportError as ex:
+				raise MissingDependencyError(dependency="mdit-py-plugins", extra="markdown", package="VHDLDomain") from ex
 
 			parser.use(gfm_plugin)
 

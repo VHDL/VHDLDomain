@@ -473,7 +473,7 @@ class DesignConfiguration(metaclass=ExtendedType, slots=True):
 			from pyGHDL.dom             import DOMException
 			from pyGHDL.dom.NonStandard import Design as GHDLDesign, Document as GHDLDocument
 		except ImportError as ex:
-			raise MissingDependencyError(dependency="pyGHDL") from ex
+			raise MissingDependencyError(dependency="pyGHDL", package="VHDLDomain") from ex
 
 		sourceFiles = self.SourceFiles()
 
