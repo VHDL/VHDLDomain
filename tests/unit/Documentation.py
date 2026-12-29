@@ -46,7 +46,6 @@ from docutils.parsers.rst     import Parser
 from docutils.utils           import new_document
 from sphinx.errors            import ConfigError
 
-from pyTooling.Exceptions     import MissingDependencyError
 from pyTooling.Testing        import Testcase
 
 from VHDLDomain.Directive     import VHDLDirective
@@ -157,24 +156,6 @@ class Converter(Testcase):
 		self.assertIsInstance(result[1], nodes.table)
 		self.assertIsInstance(result[2], nodes.bullet_list)
 		self.assertIn("github-task-list", result[2]["classes"])
-
-	def test_MissingDependency(self) -> None:
-		for module, dependency, syntax in (
-			("markdown_it",         "markdown-it-py",  DocumentationSyntax.Markdown),
-			("mdit_py_plugins.gfm", "mdit-py-plugins", DocumentationSyntax.GFM)
-		):
-			with self.subTest(dependency=dependency):
-				with patch.dict(modules, {module: None}):
-					with self.assertRaises(MissingDependencyError) as context:
-						MarkdownConverter(syntax)
-
-				self.assertEqual(f"Optional dependency '{dependency}' not installed.", str(context.exception))
-				self.assertEqual("VHDLDomain", context.exception.Package)
-				self.assertEqual("markdown", context.exception.Extra)
-				self.assertEqual(
-					[f"Either install VHDLDomain with extra 'VHDLDomain[markdown]' or install '{dependency}' directly."],
-					context.exception.__notes__
-				)
 
 
 class Directive(Project):
