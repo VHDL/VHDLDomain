@@ -49,9 +49,9 @@ from sphinx.util.logging            import getLogger
 
 from pyTooling.Decorators           import export
 from pyTooling.Graph                import Graph, Vertex
-from pyTooling.Graph.Layout         import GraphLayout, LayoutDirection
+from pyTooling.Graph.Layout         import GraphLayout
 from pyTooling.Graph.Layout.Layered import LayeredLayout
-from pyTooling.Sphinx.Drawing       import DrawingFormat, LegendPosition
+from pyTooling.Sphinx.Drawing       import DiagramDirection, DrawingFormat, LegendPosition
 from pyTooling.Sphinx.Node          import Drawing
 
 from pyVHDLModel                    import Design, DependencyGraphVertexKind
@@ -79,16 +79,9 @@ class GraphDirective(VHDLDirective):
 	``:no-landscape:`` keeps it on the page.
 	"""
 
-	_GRAPH:     ClassVar[str]              #: Name of the property of :class:`~pyVHDLModel.Design` holding the graph.
-	_TITLE:     ClassVar[str]              #: Title of the graph, the start of the picture's alternative text.
-	_DIRECTION: ClassVar[LayoutDirection]  #: The layout direction by default.
-
-	_DIRECTIONS: ClassVar[dict[str, LayoutDirection]] = {
-		"top-to-bottom": LayoutDirection.TopToBottom,
-		"bottom-to-top": LayoutDirection.BottomToTop,
-		"left-to-right": LayoutDirection.LeftToRight,
-		"right-to-left": LayoutDirection.RightToLeft,
-	}  #: The layout directions, by the value of option ``:direction:``.
+	_GRAPH:     ClassVar[str]               #: Name of the property of :class:`~pyVHDLModel.Design` holding the graph.
+	_TITLE:     ClassVar[str]               #: Title of the graph, the start of the picture's alternative text.
+	_DIRECTION: ClassVar[DiagramDirection]  #: The direction of the edges by default.
 
 	has_content =               False  #: The directive has no content.
 	optional_arguments =        1      #: The vertex the portion starts at.
@@ -108,30 +101,12 @@ class GraphDirective(VHDLDirective):
 
 		return names
 
-	@staticmethod
-	def _ParseDirection(argument: Nullable[str]) -> LayoutDirection:
-		"""
-		Convert the value of option ``:direction:`` to a layout direction.
-
-		:param argument:    The option's value.
-		:returns:           The layout direction.
-		:raises ValueError: If the value names no layout direction. |br|
-		                    The note lists the allowed values.
-		"""
-		directions = GraphDirective._DIRECTIONS
-		if argument is None or (direction := directions.get(argument.strip(), None)) is None:
-			ex = ValueError(f"'{argument}' is not a layout direction.")
-			ex.add_note(f"Allowed values: {', '.join(directions)}.")
-			raise ex
-
-		return direction
-
 	option_spec = {
 		"design":               directives.unchanged_required,
 		"depth":                directives.nonnegative_int,
 		"follow":               FollowEdges.Parse,
 		"libraries":            _ParseNames,
-		"direction":            _ParseDirection,
+		"direction":            DiagramDirection.Parse,
 		"format":               DrawingFormat.Parse,
 		"alt":                  directives.unchanged,
 		"caption":              directives.unchanged,
@@ -185,7 +160,7 @@ class GraphDirective(VHDLDirective):
 			self.env.note_dependency(str(document.Path))
 
 		layout = LayeredLayout(
-			direction=self.options.get("direction", self._DIRECTION),
+			direction=self.options.get("direction", self._DIRECTION).ToLayoutDirection(),
 			label=partial(vertexLabel, addLibraryName=self._AddLibraryNames())
 		).Compute(graph, portion)
 		node = self._Node(layout, designName)
@@ -370,9 +345,9 @@ class DependencyGraphDirective(GraphDirective):
 	"""
 
 	directiveName: ClassVar[str] =             "vhdl:dependency-graph"      #: Name the directive is invoked by.
-	_GRAPH:        ClassVar[str] =             "DependencyGraph"            #: The graph's property of the design.
-	_TITLE:        ClassVar[str] =             "Dependency graph"           #: The graph's title.
-	_DIRECTION:    ClassVar[LayoutDirection] = LayoutDirection.TopToBottom  #: Used units below their users.
+	_GRAPH:        ClassVar[str] =              "DependencyGraph"             #: The graph's property of the design.
+	_TITLE:        ClassVar[str] =              "Dependency graph"            #: The graph's title.
+	_DIRECTION:    ClassVar[DiagramDirection] = DiagramDirection.TopToBottom  #: Used units below their users.
 
 	_KINDS: ClassVar[dict[str, DependencyGraphVertexKind]] = {
 		"library":       DependencyGraphVertexKind.Library,
@@ -458,9 +433,9 @@ class CompileOrderGraphDirective(GraphDirective):
 	"""
 
 	directiveName: ClassVar[str] =             "vhdl:compile-order-graph"   #: Name the directive is invoked by.
-	_GRAPH:        ClassVar[str] =             "CompileOrderGraph"          #: The graph's property of the design.
-	_TITLE:        ClassVar[str] =             "Compile order"              #: The graph's title.
-	_DIRECTION:    ClassVar[LayoutDirection] = LayoutDirection.BottomToTop  #: Files compiled first on top.
+	_GRAPH:        ClassVar[str] =              "CompileOrderGraph"           #: The graph's property of the design.
+	_TITLE:        ClassVar[str] =              "Compile order"               #: The graph's title.
+	_DIRECTION:    ClassVar[DiagramDirection] = DiagramDirection.BottomToTop  #: Files compiled first on top.
 
 	def _FindVertices(self, graph: Graph, name: str) -> list[Vertex]:
 		"""
@@ -489,6 +464,6 @@ class HierarchyGraphDirective(GraphDirective):
 	"""
 
 	directiveName: ClassVar[str] =             "vhdl:hierarchy-graph"       #: Name the directive is invoked by.
-	_GRAPH:        ClassVar[str] =             "HierarchyGraph"             #: The graph's property of the design.
-	_TITLE:        ClassVar[str] =             "Hierarchy"                  #: The graph's title.
-	_DIRECTION:    ClassVar[LayoutDirection] = LayoutDirection.TopToBottom  #: The top-level on top.
+	_GRAPH:        ClassVar[str] =              "HierarchyGraph"              #: The graph's property of the design.
+	_TITLE:        ClassVar[str] =              "Hierarchy"                   #: The graph's title.
+	_DIRECTION:    ClassVar[DiagramDirection] = DiagramDirection.TopToBottom  #: The top-level on top.

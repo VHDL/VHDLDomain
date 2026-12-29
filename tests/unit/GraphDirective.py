@@ -353,7 +353,7 @@ class Errors(GraphProject):
 			[
 				'/src/page.rst:6: ERROR: Error in "vhdl:hierarchy-graph" directive:',
 				'invalid option value: (option: "direction"; value: \'sideways\')',
-				"'sideways' is not a layout direction..",
+				"'sideways' is not a valid DiagramDirection..",
 			],
 			self._warningLines()[:3]
 		)
