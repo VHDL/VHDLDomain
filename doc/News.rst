@@ -16,6 +16,10 @@ Version 0.5.0 (2026)
    * An index without entries, e.g. ``vhdl-views`` in a design without mode views, has a page. A table of contents
      naming it linked to a missing page (:ref:`INDEX`).
 
+   .. rubric:: Documentation
+
+   * New example :ref:`Interfaces <EX/Interfaces>`: three packages of :gh:`VHDL/Interfaces` with mode views (VHDL-2019).
+
 
 Version 0.4.0 (2026)
 ********************
