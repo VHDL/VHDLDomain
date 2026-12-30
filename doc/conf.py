@@ -97,8 +97,8 @@ html_theme_options = {
 	"vcs_pageview_mode": 'blob',
 	"navigation_depth": -1,
 }
+pyTooling_ReadTheDocsStyle = True
 html_css_files = [
-	'css/override.css',
 	'css/vhdl.css',
 ]
 

@@ -83,10 +83,12 @@
 {% for item, obj in node.variables.items() %}
 .. autodata:: {{ item }}
    :annotation:
+{%- if obj is not callable %}
 
    .. code-block:: text
 
       {{ obj|pprint|indent(6) }}
+{%- endif %}
 {##}
 {%- endfor -%}
 {%- endif -%}
@@ -125,6 +127,9 @@
    .. rubric:: Inheritance
    .. inheritance-diagram:: {{ item }}
       :parts: 1
+{%- if item.startswith("_") %}
+      :private-bases:
+{%- endif %}
 {##}
 {%- endfor -%}
 {%- endif -%}
@@ -154,6 +159,9 @@
    .. rubric:: Inheritance
    .. inheritance-diagram:: {{ item }}
       :parts: 1
+{%- if item.startswith("_") %}
+      :private-bases:
+{%- endif %}
 {##}
 {%- endfor -%}
 {%- endif -%}

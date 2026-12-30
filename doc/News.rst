@@ -48,9 +48,9 @@ Version 0.4.0 (2026)
    * The published documentation shows the StopWatch example: the documentation job installs pyGHDL from PyPI,
      which reads it.
    * The documentation reads the StopWatch example with a nightly build of pyGHDL, which requires pyVHDLModel 0.48.
-   * The documentation is built with pyTooling.Sphinx 1.4: the dependency tables read the license overrides shared by
-     every repository (:gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`); they state every package
-     :file:`doc/Dependency.PackageOverrides.yaml` named, so the file is removed.
+   * The documentation is built with pyTooling.Sphinx 1.4 and its common style: the dependency tables read the license
+     overrides shared by every repository (:gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`); they state
+     every package :file:`doc/Dependency.PackageOverrides.yaml` named, so the file is removed.
    * The StopWatch example's graphs, drawn by the new graph directives.
 
 
