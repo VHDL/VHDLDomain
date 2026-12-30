@@ -6,17 +6,65 @@ News
 See :gh:`VHDLDomain Release Pages <VHDL/VHDLDomain/releases>` for detail release notes on every release.
 
 
+Version 0.4.0 (2026)
+********************
+
+.. topic:: :gh:`v0.4.0 - 30.12.2026 <VHDL/VHDLDomain/releases/v0.4.0>`
+
+   .. rubric:: Changes
+
+   * pyVHDLModel 0.48 and pyTooling.Sphinx 1.4 are required.
+   * VHDLDomain loads the extension ``pyTooling.Sphinx`` itself. :file:`conf.py` may still list it.
+   * ``vhdl:package`` describes mode view declarations (VHDL-2019) with their elements; new role ``:vhdl:view:`` and
+     new index ``vhdl-views``. The mode view of a port, a parameter or an element of a mode view refers to the
+     description.
+   * New key ``version`` of a design in ``vhdl_designs``: the VHDL version of its source files, ``"2008"`` (default) or
+     ``"2019"``.
+   * New directives ``vhdl:current-design`` and ``vhdl:current-library``: they set the current design and library
+     without describing them. ``vhdl:library`` with ``:no-index:`` describes the library now, without target and index
+     entry.
+   * ``vhdl:entity`` draws the entity's interface symbol with the new option ``:symbol: show``; the new configuration
+     value ``vhdl_symbol`` sets it for every entity.
+   * ``vhdl:library`` describes its design units with the new options ``:context:``, ``:entity:``, ``:package:`` and
+     ``:configuration:``, and ``vhdl:design`` its libraries with ``:library:``. Their values are the options of the
+     directives describing the units. The new key ``options`` of a design in ``vhdl_designs`` sets them for generated
+     pages.
+   * A design with a source file, which can't be read, is logged as an error naming the file and GHDL's messages. It
+     ended the build with an exception.
+   * ``vhdl:entity`` and ``vhdl:package`` show the mode view indication of a port or parameter as it's declared, e.g.
+     ``view Source of T_STREAM``, or ``view (Source) of T_STREAMS`` for an array. ``vhdl:symbol`` writes the name of an
+     array's mode view in parentheses.
+   * New directives ``vhdl:dependency-graph``, ``vhdl:compile-order-graph`` and ``vhdl:hierarchy-graph``: a design's
+     dependency, compile-order and hierarchy graph - or a portion of it -, as SVG in HTML and TikZ in LaTeX, or as PNG
+     image. A picture can have a legend of the colors; LaTeX puts a wide one on a landscape page.
+
+   .. rubric:: Bug Fixes
+
+   * The error about a missing package names VHDLDomain as the package needing it, instead of pyTooling: for pyGHDL,
+     markdown-it-py and mdit-py-plugins.
+
+   .. rubric:: Documentation
+
+   * The published documentation shows the StopWatch example: the documentation job installs pyGHDL from PyPI,
+     which reads it.
+   * The documentation reads the StopWatch example with a nightly build of pyGHDL, which requires pyVHDLModel 0.48.
+   * The documentation is built with pyTooling.Sphinx 1.4 and its common style: the dependency tables read the license
+     overrides shared by every repository (:gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`); they state
+     every package :file:`doc/Dependency.PackageOverrides.yaml` named, so the file is removed.
+   * The StopWatch example's graphs, drawn by the new graph directives.
+
+
 Version 0.3.0 (2026)
 ********************
 
-.. topic:: :gh:`v0.3.1 - 22.11.2026 <VHDL/VHDLDomain/releases/v0.3.1>`
+.. topic:: :gh:`v0.3.1 - 03.12.2026 <VHDL/VHDLDomain/releases/v0.3.1>`
 
    .. rubric:: Documentation
 
    * News: the release date of v0.3.0.
 
 
-.. topic:: :gh:`v0.3.0 - 22.11.2026 <VHDL/VHDLDomain/releases/v0.3.0>`
+.. topic:: :gh:`v0.3.0 - not released, included in v0.3.1 <VHDL/VHDLDomain/releases/v0.3.1>`
 
    .. rubric:: Changes
 

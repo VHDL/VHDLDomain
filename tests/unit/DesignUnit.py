@@ -35,9 +35,11 @@ Unit tests for the design-unit directives of the Sphinx domain ``vhdl``: ``vhdl:
 from textwrap          import dedent
 from typing            import Any, ClassVar, Optional as Nullable
 
+from sphinx.domains    import IndexEntry
 from sphinx.errors     import ConfigError
 
 from VHDLDomain        import VHDLDomain
+from VHDLDomain.Index  import ModeViewIndex
 
 from tests.unit.Domain import Project
 
@@ -63,7 +65,7 @@ CONF = dedent("""\
 	from pyVHDLModel.Interface     import ParameterVariableInterfaceItem, PortSimpleSignalInterfaceItem
 	from pyVHDLModel.Name          import SimpleName
 	from pyVHDLModel.Object        import Constant, DeferredConstant, SharedVariable, Signal
-	from pyVHDLModel.Subprogram    import Function, Procedure
+	from pyVHDLModel.Subprogram    import FunctionDeclaration, ProcedureDeclaration
 	from pyVHDLModel.Symbol        import ConstrainedArraySubtypeSymbol, EntitySymbol, LibraryReferenceSymbol
 	from pyVHDLModel.Symbol        import PossibleReference, SimpleSubtypeSymbol, Symbol
 	from pyVHDLModel.Type          import EnumeratedType, EnumerationLiteral, PhysicalType, PhysicalUnit, ProtectedType
@@ -117,15 +119,17 @@ CONF = dedent("""\
 				Subtype("T_SMALL", subtype("natural")),
 				Constant(("C_ONE", "C_UNO"), subtype("natural"), IntegerLiteral(1), documentation="-- One."),
 				DeferredConstant(("C_LATE", ), subtype("boolean"), documentation="-- Set by the body."),
-				Function("to_index", subtype("natural"), parameterItems=[
+				FunctionDeclaration("to_index", subtype("natural"), parameterItems=[
 					ParameterConstantInterfaceItem(("value", ), Mode.In, subtype("natural"))
 				]),
-				Function("to_index", subtype("natural"), parameterItems=[
+				FunctionDeclaration("to_index", subtype("natural"), parameterItems=[
 					ParameterConstantInterfaceItem(("value", ), Mode.In, subtype("unsigned")),
 					ParameterConstantInterfaceItem(("low", "high"), Mode.In, subtype("positive"))
 				]),
-				Function("random", subtype("T_SMALL"), isPure=False),
-				Procedure("reset", parameterItems=[ParameterConstantInterfaceItem(("value", ), Mode.In, subtype("natural"))]),
+				FunctionDeclaration("random", subtype("T_SMALL"), isPure=False),
+				ProcedureDeclaration("reset", parameterItems=[
+					ParameterConstantInterfaceItem(("value", ), Mode.In, subtype("natural"))
+				]),
 				RecordType(
 					"T_PAIR",
 					[RecordTypeElement(("Low", "High"), subtype("natural"), documentation="-- The bounds.")],
@@ -147,18 +151,18 @@ CONF = dedent("""\
 					],
 					documentation="-- An adder."
 				),
-				Function("clip", subtype("natural"), parameterItems=[
+				FunctionDeclaration("clip", subtype("natural"), parameterItems=[
 					ParameterConstantInterfaceItem(
 						("value", ), Mode.Default, subtype("natural"), IntegerLiteral(0), documentation="-- The value."
 					)
 				]),
-				Procedure(
+				ProcedureDeclaration(
 					"swap",
 					genericItems=[GenericTypeInterfaceItem("T_VALUE", documentation="-- The values' type.")],
 					parameterItems=[ParameterVariableInterfaceItem(("A", "B"), Mode.InOut, subtype("T_VALUE"))],
 					documentation="-- Swap two values."
 				),
-				Function(
+				FunctionDeclaration(
 					"maximum", subtype("T_VALUE"),
 					genericItems=[
 						GenericTypeInterfaceItem("T_VALUE"), GenericFunctionInterfaceItem("<", subtype("boolean"))
@@ -168,12 +172,12 @@ CONF = dedent("""\
 				ProtectedType(
 					"T_COUNTER",
 					[
-						Procedure(
+						ProcedureDeclaration(
 							"Increment",
 							parameterItems=[ParameterConstantInterfaceItem(("Count", ), Mode.Default, subtype("positive"))],
 							documentation="-- Add to the counter."
 						),
-						Function("Value", subtype("natural"), isPure=False, documentation="-- The counter's value."),
+						FunctionDeclaration("Value", subtype("natural"), isPure=False, documentation="-- The counter's value."),
 					],
 					documentation="-- A counter."
 				),
@@ -219,7 +223,7 @@ class DesignUnitProject(Project):
 		:param config: Configuration values overriding the defaults.
 		:returns:      The domain after the build.
 		"""
-		page = f"Page\n####\n\n.. vhdl:design:: Demo\n   :no-index:\n\n.. vhdl:library:: lib_A\n   :no-index:\n\n{body}"
+		page = f"Page\n####\n\n.. vhdl:current-design:: Demo\n\n.. vhdl:current-library:: lib_A\n\n{body}"
 		app =  self._build({"page": page, **({} if pages is None else pages)}, **config)
 
 		return app.env.get_domain("vhdl")
@@ -353,7 +357,7 @@ class Entity(DesignUnitProject):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:10: ERROR: Error in \"vhdl:entity\" directive:",
+				"/src/page.rst:8: ERROR: Error in \"vhdl:entity\" directive:",
 				"invalid option value: (option: \"architectures\"; value: 'some')",
 				"'some' is not a valid ArchitectureListing..",
 				"",
@@ -380,6 +384,40 @@ class Entity(DesignUnitProject):
 		)
 		self.assertEqual(["Allowed values: show, hide."], context.exception.__notes__)
 
+	def test_Symbol(self) -> None:
+		"""The symbol is drawn between the documentation and the ports; ``:symbol:`` without value draws it too."""
+		for option in (" show", ""):
+			with self.subTest(option=option):
+				self._page(f".. vhdl:entity:: Counter\n   :symbol:{option}\n\n   Content.\n")
+
+				self.assertEqual([], self._warningLines())
+				html = self._html("page")
+				self.assertEqual(1, html.count('<div class="vhdl vhdl-symbol"'))
+				self.assertLess(html.index("<p>Content.</p>"), html.index('<div class="vhdl vhdl-symbol"'))
+				self.assertLess(html.index('<div class="vhdl vhdl-symbol"'), html.index("Ports"))
+
+	def test_Symbol_Hide(self) -> None:
+		"""By default, no symbol is drawn; the option overrides the configuration value."""
+		self._page(".. vhdl:entity:: Counter\n")
+		self.assertNotIn("vhdl-symbol", self._html("page"))
+
+		self._page(".. vhdl:entity:: Counter\n   :symbol: hide\n", vhdl_symbol="show")
+		self.assertNotIn("vhdl-symbol", self._html("page"))
+
+	def test_Symbol_Configuration(self) -> None:
+		"""With ``vhdl_symbol``, every entity with generics or ports has a symbol."""
+		self._page(".. vhdl:entity:: Counter\n\n.. vhdl:entity:: Adder\n", vhdl_symbol="show")
+
+		self.assertEqual([], self._warningLines())
+		self.assertEqual(1, self._html("page").count('<div class="vhdl vhdl-symbol"'))
+
+	def test_Symbol_InvalidConfiguration(self) -> None:
+		with self.assertRaises(ConfigError) as context:
+			self._page(".. vhdl:entity:: Counter\n", vhdl_symbol="left")
+
+		self.assertEqual("conf.py: vhdl_symbol: 'left' is not a choice of the interface symbol.", str(context.exception))
+		self.assertEqual(["Allowed values: show, hide."], context.exception.__notes__)
+
 	def test_QualifiedArgument(self) -> None:
 		app = self._build({"page": "Page\n####\n\n.. vhdl:design:: Demo\n\n.. vhdl:entity:: lib_A.Counter\n"})
 
@@ -399,7 +437,7 @@ class Entity(DesignUnitProject):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:10: WARNING: vhdl:entity: pyVHDLModel can't write a 'FunctionCall' yet, written as '...'. "
+				"/src/page.rst:8: WARNING: vhdl:entity: pyVHDLModel can't write a 'FunctionCall' yet, written as '...'. "
 				"[vhdl.writer]"
 			],
 			self._warningLines()
@@ -432,7 +470,7 @@ class Errors(DesignUnitProject):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:10: WARNING: vhdl:package: Package 'Counter' is not in library 'lib_A' of design 'Demo'. "
+				"/src/page.rst:8: WARNING: vhdl:package: Package 'Counter' is not in library 'lib_A' of design 'Demo'. "
 				"[vhdl.package]"
 			],
 			self._warningLines()
@@ -660,7 +698,7 @@ class Package(DesignUnitProject):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:14: WARNING: VHDL type 'T_STATE' is ambiguous, candidates: Demo.lib_A.Second.T_STATE, "
+				"/src/page.rst:12: WARNING: VHDL type 'T_STATE' is ambiguous, candidates: Demo.lib_A.Second.T_STATE, "
 				"Demo.lib_A.Utilities.T_STATE [vhdl.ref]"
 			],
 			self._warningLines()
@@ -695,7 +733,7 @@ class Package(DesignUnitProject):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:12: WARNING: VHDL function 'to_index' is ambiguous, candidates: "
+				"/src/page.rst:10: WARNING: VHDL function 'to_index' is ambiguous, candidates: "
 				"Demo.lib_A.Utilities.to_index(natural), Demo.lib_A.Utilities.to_index(unsigned, positive, positive) [vhdl.ref]"
 			],
 			self._warningLines()
@@ -735,7 +773,7 @@ class Style(DesignUnitProject):
 		self._page(".. vhdl:entity:: Counter\n   :style: table\n\n.. vhdl:package:: Utilities\n   :style: list\n")
 
 		self.assertEqual(
-			["/src/page.rst:10: WARNING: vhdl:entity: Style 'table' isn't supported yet, written as 'list'. [vhdl.style]"],
+			["/src/page.rst:8: WARNING: vhdl:entity: Style 'table' isn't supported yet, written as 'list'. [vhdl.style]"],
 			self._warningLines()
 		)
 		self.assertIn('<dl class="vhdl-interface vhdl-list field-list simple">', self._html("page"))
@@ -748,7 +786,7 @@ class Style(DesignUnitProject):
 		)
 
 		self.assertEqual(
-			["/src/page.rst:10: WARNING: vhdl:entity: Style 'table' isn't supported yet, written as 'list'. [vhdl.style]"],
+			["/src/page.rst:8: WARNING: vhdl:entity: Style 'table' isn't supported yet, written as 'list'. [vhdl.style]"],
 			self._warningLines()
 		)
 
@@ -757,7 +795,7 @@ class Style(DesignUnitProject):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:10: ERROR: Error in \"vhdl:entity\" directive:",
+				"/src/page.rst:8: ERROR: Error in \"vhdl:entity\" directive:",
 				"invalid option value: (option: \"style\"; value: 'grid')",
 				"'grid' is not a valid InterfaceStyle..",
 			],
@@ -799,13 +837,177 @@ class LibraryNames(DesignUnitProject):
 		self.assertIn('<span class="sig-name descname"><span class="pre">rtl</span></span>', html)
 
 
+class ModeViews(DesignUnitProject):
+	"""Entity ``Bridge`` with ports, and package ``Streams`` with procedures' parameters, declared with a mode view."""
+
+	_CONF: ClassVar[str] = CONF.replace(
+		"from pyVHDLModel.Name          import SimpleName\n",
+		dedent("""\
+			from pyVHDLModel.Interface     import ParameterArrayViewSignalInterfaceItem
+			from pyVHDLModel.Interface     import ParameterRecordViewSignalInterfaceItem
+			from pyVHDLModel.Interface     import PortArrayViewSignalInterfaceItem, PortRecordViewSignalInterfaceItem
+			from pyVHDLModel.Name          import SimpleName
+			from pyVHDLModel.Symbol        import ModeViewSymbol
+		""")
+	).replace(
+		"def demo():\n",
+		dedent("""\
+			def view(name):
+				return ModeViewSymbol(SimpleName(name))
+
+
+			def demo():
+		""")
+	).replace(
+		"""	document._AddDesignUnit(Entity("Adder"))\n""",
+		"""	document._AddDesignUnit(Entity("Adder"))
+	document._AddDesignUnit(Entity("Bridge", portItems=[
+		PortRecordViewSignalInterfaceItem(("A", "B"), view("Source")),
+		PortRecordViewSignalInterfaceItem(("C", ), view("Source"), subtype("T_STREAM"), documentation="-- Stream."),
+		PortArrayViewSignalInterfaceItem(("D", ), view("Source"), subtype("T_STREAMS")),
+	]))
+	document._AddDesignUnit(Package("Streams", declaredItems=[
+		RecordType("T_STREAM", [RecordTypeElement(("Data", ), subtype("bit"))]),
+		ProcedureDeclaration("send", parameterItems=[
+			ParameterRecordViewSignalInterfaceItem(("S", ), view("Source"), subtype("T_STREAM"), documentation="-- Stream.")
+		]),
+		ProcedureDeclaration("sendAll", parameterItems=[
+			ParameterArrayViewSignalInterfaceItem(("S", ), view("Source"), subtype("T_STREAMS"), documentation="-- Streams.")
+		]),
+	]))\n"""
+	)  #: The project's :file:`conf.py`.
+
+	def test_Ports(self) -> None:
+		"""A port shows its mode view; the name is in parentheses, if the mode view applies to an array's elements."""
+		self._page(".. vhdl:entity:: Bridge\n")
+
+		self.assertEqual([], self._warningLines())
+		html = self._html("page")
+		for text in (
+			"<strong>A, B</strong> : <em>view Source</em></p>",
+			"<strong>C</strong> : <em>view Source of T_STREAM</em> – Stream.</p>",
+			"<strong>D</strong> : <em>view (Source) of T_STREAMS</em></p>",
+		):
+			with self.subTest(text=text):
+				self.assertIn(text, html)
+
+	def test_Parameters(self) -> None:
+		"""A parameter shows its mode view, in the subprogram's signature and in the field *Parameters*."""
+		self._page(".. vhdl:package:: Streams\n")
+
+		self.assertEqual([], self._warningLines())
+		html = self._html("page")
+		for text in (
+			'<span class="pre">of</span> <span class="pre">T_STREAMS</span></em>',
+			"<strong>S</strong> : <em>view (Source) of T_STREAMS</em> – Streams.</p>",
+			'<strong>S</strong> : <em>view Source of <span class="vhdl-popup-anchor">',
+		):
+			with self.subTest(text=text):
+				self.assertIn(text, html)
+
+
+class ModeViewDeclarations(DesignUnitProject):
+	"""Package ``Busses`` declaring a mode view ``Source`` and a mode view ``Master`` using it, and an entity."""
+
+	_CONF: ClassVar[str] = CONF.replace(
+		"from pyVHDLModel.Name          import SimpleName\n",
+		dedent("""\
+			from pyVHDLModel.Interface     import ArrayModeViewElement, ModeViewDeclaration, PortRecordViewSignalInterfaceItem
+			from pyVHDLModel.Interface     import RecordModeViewElement, SimpleModeViewElement
+			from pyVHDLModel.Name          import AttributeName, SimpleName
+			from pyVHDLModel.Symbol        import ModeViewSymbol
+		""")
+	).replace(
+		"""	document._AddDesignUnit(Entity("Adder"))\n""",
+		"""	document._AddDesignUnit(Entity("Adder"))
+	document._AddDesignUnit(Package("Busses", declaredItems=[
+		RecordType("T_STREAM", [RecordTypeElement(("Data", "Valid", "Ready"), subtype("bit"))]),
+		ModeViewDeclaration("Source", subtype("T_STREAM"), [
+			SimpleModeViewElement(("Data", "Valid"), Mode.Out, "-- The value."),
+			SimpleModeViewElement(("Ready", ), Mode.In),
+		], "-- A stream's source."),
+		ModeViewDeclaration("Master", subtype("T_BUS"), [
+			RecordModeViewElement(("Request", ), ModeViewSymbol(SimpleName("Source"))),
+			ArrayModeViewElement(("Responses", ), ModeViewSymbol(AttributeName("converse", SimpleName("Source")))),
+		]),
+	]))
+	document._AddDesignUnit(Entity("Bridge", portItems=[
+		PortRecordViewSignalInterfaceItem(("A", ), ModeViewSymbol(SimpleName("Source"))),
+	]))\n"""
+	)  #: The project's :file:`conf.py`.
+
+	def test_Objects(self) -> None:
+		"""A mode view is an object of the domain; its elements aren't."""
+		domain = self._page(".. vhdl:package:: Busses\n\n:vhdl:view:`Source` :vhdl:view:`Busses.Master`\n")
+
+		self.assertEqual([], self._warningLines())
+		self.assertEqual(
+			{
+				("package", "demo.lib_a.busses"),
+				("type",    "demo.lib_a.busses.t_stream"),
+				("view",    "demo.lib_a.busses.source"),
+				("view",    "demo.lib_a.busses.master"),
+			},
+			set(domain.Objects)
+		)
+
+	def test_Elements(self) -> None:
+		"""An element shows its mode, or its mode view, which refers to the mode view's description."""
+		self._page(".. vhdl:package:: Busses\n", vhdl_reference_popups=False)
+
+		html = self._html("page")
+		reference = (
+			'<a class="reference internal" href="#vhdl-view-demo.lib_a.busses.source" '
+			'title="view Source of T_STREAM">Source</a>'
+		)
+		for text in (
+			"<p>A stream’s source.</p>",
+			"<strong>Data, Valid</strong> : <em>out</em> – The value.</p>",
+			"<strong>Ready</strong> : <em>in</em></p>",
+			f"<strong>Request</strong> : <em>view {reference}</em></p>",
+			f"<strong>Responses</strong> : <em>view ({reference}'converse)</em></p>",
+		):
+			with self.subTest(text=text):
+				self.assertIn(text, html)
+
+	def test_Port(self) -> None:
+		"""A port's mode view refers to the mode view's description."""
+		self._page(".. vhdl:package:: Busses\n\n.. vhdl:entity:: Bridge\n", vhdl_reference_popups=False)
+
+		self.assertEqual([], self._warningLines())
+		self.assertIn(
+			'<strong>A</strong> : <em>view <a class="reference internal" href="#vhdl-view-demo.lib_a.busses.source"',
+			self._html("page")
+		)
+
+	def test_Index(self) -> None:
+		"""The mode views are listed in an index of their own."""
+		domain = self._page(".. vhdl:package:: Busses\n\n:ref:`vhdl-views`\n")
+
+		self.assertEqual([], self._warningLines())
+		self.assertIn('<a class="reference internal" href="vhdl-views.html"', self._html("page"))
+		self.assertIn("Mode View Index", self._html("vhdl-views"))
+
+		content, collapse = ModeViewIndex(domain).generate()
+
+		self.assertFalse(collapse)
+		anchor = "vhdl-view-demo.lib_a.busses"
+		self.assertEqual(
+			[
+				("M", [IndexEntry("Master", 0, "page", f"{anchor}.master", "view in lib_A.Busses", "", "")]),
+				("S", [IndexEntry("Source", 0, "page", f"{anchor}.source", "view in lib_A.Busses", "", "")]),
+			],
+			content
+		)
+
+
 class UndocumentedMembers(DesignUnitProject):
 	"""Package ``Utilities`` with an undocumented method ``Reset`` of the protected type ``T_COUNTER``."""
 
 	_CONF: ClassVar[str] = CONF.replace(
-		"""Function("Value", subtype("natural"), isPure=False, documentation="-- The counter's value."),""",
-		"""Function("Value", subtype("natural"), isPure=False, documentation="-- The counter's value."),
-						Procedure("Reset"),"""
+		"""FunctionDeclaration("Value", subtype("natural"), isPure=False, documentation="-- The counter's value."),""",
+		"""FunctionDeclaration("Value", subtype("natural"), isPure=False, documentation="-- The counter's value."),
+						ProcedureDeclaration("Reset"),"""
 	)  #: The project's :file:`conf.py`.
 
 	_DOCUMENTED: ClassVar[set[tuple[str, str]]] = {

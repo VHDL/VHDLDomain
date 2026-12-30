@@ -31,13 +31,16 @@
 """Unit tests for reading the designs declared in ``vhdl_designs``."""
 from pathlib                  import Path
 from tempfile                 import TemporaryDirectory
+from textwrap                 import dedent
 from unittest                 import skipUnless
 from unittest.mock            import patch
 
 from pyTooling.Exceptions     import MissingDependencyError
 from pyTooling.Testing        import Testcase
 
-from VHDLDomain.Frontend      import DesignConfiguration, DesignConfigurationError
+from pyVHDLModel              import VHDLVersion
+
+from VHDLDomain.Frontend      import DesignConfiguration, DesignConfigurationError, SourceFileError
 
 try:
 	from pyGHDL.dom.NonStandard import Design as GHDLDesign  # noqa: F401
@@ -74,12 +77,60 @@ class Parse(Testcase):
 		self.assertEqual(Path("/doc").resolve(), configuration.Directory)
 		self.assertEqual({}, configuration.Libraries)
 		self.assertIsNone(configuration.Pages)
+		self.assertIs(VHDLVersion.VHDL2008, configuration.Version)
+		self.assertEqual({}, configuration.UnitOptions)
+
+	def test_Version(self) -> None:
+		for version, expected in (
+			("2008", VHDLVersion.VHDL2008),
+			("08",   VHDLVersion.VHDL2008),
+			(2008,   VHDLVersion.VHDL2008),
+			("2019", VHDLVersion.VHDL2019),
+			(2019,   VHDLVersion.VHDL2019),
+		):
+			with self.subTest(version=version):
+				configuration = DesignConfiguration.Parse("StopWatch", {"version": version}, Path("/doc"))
+
+				self.assertIs(expected, configuration.Version)
 
 	def test_Pages(self) -> None:
 		"""Surrounding slashes are removed from the document name."""
 		configuration = DesignConfiguration.Parse("StopWatch", {"pages": "/designs/StopWatch/"}, Path("/doc"))
 
 		self.assertEqual("designs/StopWatch", configuration.Pages)
+
+	def test_UnitOptions(self) -> None:
+		"""``True`` is an option without value."""
+		configuration = DesignConfiguration.Parse(
+			"StopWatch",
+			{"pages": "designs", "options": {"entity": {"symbol": "show"}, "package": {"no-undoc-members": True}}},
+			Path("/doc")
+		)
+
+		self.assertEqual({"entity": {"symbol": "show"}, "package": {"no-undoc-members": None}}, configuration.UnitOptions)
+
+	def test_UnitOptions_Errors(self) -> None:
+		invalidValue =  "Option ':symbol:' of 'vhdl:entity': 'left' is not a valid SymbolDisplay."
+		invalidOption = "'vhdl:context' has no option ':symbol:', options: no-index, doc-syntax."
+		for options, message in (
+			([],                              ": Value is not a mapping."),
+			({"port": {}},                    ": Unknown key 'port'."),
+			({"entity": "show"},              "['entity']: Value is not a mapping."),
+			({"entity": {"symbol": 1}},       "['entity']['symbol']: Value is neither a string nor True."),
+			({"entity": {"symbol": "left"}},  f"['entity']: {invalidValue}"),
+			({"context": {"symbol": "show"}}, f"['context']: {invalidOption}"),
+		):
+			with self.subTest(options=options):
+				with self.assertRaises(DesignConfigurationError) as context:
+					DesignConfiguration.Parse("D", {"pages": "designs", "options": options}, Path("/doc"))
+
+				self.assertEqual(f"vhdl_designs['D'].options{message}", str(context.exception))
+
+	def test_UnitOptions_NoPages(self) -> None:
+		with self.assertRaises(DesignConfigurationError) as context:
+			DesignConfiguration.Parse("D", {"options": {"entity": {"symbol": "show"}}}, Path("/doc"))
+
+		self.assertEqual("vhdl_designs['D'].options: Design has no generated pages.", str(context.exception))
 
 	def test_Errors(self) -> None:
 		for name, value, message in (
@@ -96,6 +147,9 @@ class Parse(Testcase):
 			("D", {"pages": 1},                     "vhdl_designs['D'].pages: Value is not a string."),
 			("D", {"pages": "a/../b"},              "vhdl_designs['D'].pages: 'a/../b' is not a relative document name."),
 			("D", {"pages": "a\\b"},                "vhdl_designs['D'].pages: 'a\\b' is not a relative document name."),
+			("D", {"version": 20.08},               "vhdl_designs['D'].version: Value is not a string or an integer."),
+			("D", {"version": "1993"},              "vhdl_designs['D'].version: VHDL version '1993' is not supported."),
+			("D", {"version": "VHDL"},              "vhdl_designs['D'].version: VHDL version 'VHDL' is not supported."),
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(DesignConfigurationError) as context:
@@ -119,6 +173,20 @@ class Constructor(Testcase):
 			with self.subTest(name=name, directory=directory, libraries=libraries, pages=pages):
 				with self.assertRaises(exception):
 					DesignConfiguration(name, directory, libraries, pages)
+
+	def test_UnitOptions(self) -> None:
+		with self.assertRaises(TypeError):
+			DesignConfiguration("D", Path("."), {}, unitOptions=["entity"])
+
+	def test_Version(self) -> None:
+		for version, exception in (
+			(None,                 ValueError),
+			("2008",               TypeError),
+			(VHDLVersion.VHDL2002, ValueError),
+		):
+			with self.subTest(version=version):
+				with self.assertRaises(exception):
+					DesignConfiguration("D", Path("."), {}, version=version)
 
 
 class SourceFiles(Testcase):
@@ -174,6 +242,33 @@ class Load(Testcase):
 				configuration.Load()
 
 		self.assertIsInstance(context.exception.__cause__, ImportError)
+
+	@skipUnless(pyGHDLIsUsable, "pyGHDL isn't installed, or doesn't import with this pyTooling and pyVHDLModel.")
+	def test_Version(self) -> None:  # pragma: no cover
+		"""A file with a mode view is read as VHDL-2019; as VHDL-2008, the error names the file and GHDL's messages."""
+		with TemporaryDirectory() as directory:
+			file = Path(directory) / "Stream.vhdl"
+			file.write_text(dedent("""\
+				package Stream is
+				  type T_STREAM is record
+				    Data : bit;
+				  end record;
+				  view Source of T_STREAM is
+				    Data : out;
+				  end view;
+				end package;
+			"""), encoding="utf-8")
+			libraries = {"lib": [Path("Stream.vhdl")]}
+
+			design = DesignConfiguration("D", Path(directory), libraries, version=VHDLVersion.VHDL2019).Load()
+			with self.assertRaises(SourceFileError) as context:
+				DesignConfiguration("D", Path(directory), libraries).Load()
+
+		self.assertIn("stream", design.Libraries["lib"].Packages)
+		self.assertEqual(
+			f"File '{file}' can't be read as VHDL-2008: Error raised in libghdl.", str(context.exception)
+		)
+		self.assertStartsWith(context.exception.__notes__[0], "Stream.vhdl:5:")
 
 	@skipUnless(pyGHDLIsUsable, "pyGHDL isn't installed, or doesn't import with this pyTooling and pyVHDLModel.")
 	def test_StopWatch(self) -> None:  # pragma: no cover

@@ -131,7 +131,61 @@ def loadTikZLibraries(sphinx: Sphinx) -> None:
 
 
 @export
-class SymbolDirective(VHDLDirective):
+class SymbolDirectiveMixin:
+	"""
+	A classic mixin-class for the directives drawing an interface symbol, creating the symbol's node.
+
+	docutils' directives aren't created by :class:`~pyTooling.MetaClasses.ExtendedType`. A class using this mixin derives
+	from :class:`~VHDLDomain.Directive.VHDLDirective`.
+	"""
+
+	def _Symbol(self, unit: Entity | Component) -> SymbolNode:
+		"""
+		Convert an entity or a component into its interface symbol.
+
+		:param unit: The entity or component.
+		:returns:    The symbol's node.
+		"""
+		symbol = VHDLConverter(self._Format).Convert(unit)  # type: ignore[attr-defined]
+		text =   self._Text(symbol)
+		node =   SymbolNode(text, text, symbol=symbol, classes=["vhdl", "vhdl-symbol"])
+		self.set_source_info(node)                          # type: ignore[attr-defined]
+
+		return node
+
+	@staticmethod
+	def _Text(symbol: InterfaceSymbol) -> str:
+		"""
+		Write an interface symbol as text: its name, then a line per parameter and per pin.
+
+		A parameter's line starts with ``parameter``, a pin's line with its side, ``left`` or ``right``; a named group's
+		parameters or pins follow a line with the group's name.
+
+		:param symbol: The interface symbol.
+		:returns:      The text.
+		"""
+		lines = [symbol.Name]
+		for parameterGroup in symbol.ParameterGroups:
+			if parameterGroup.Name is not None:
+				lines.append(f"  -- {parameterGroup.Name}")
+
+			for parameter in parameterGroup.Parameters:
+				default = "" if parameter.DefaultValue is None else f" := {parameter.DefaultValue}"
+				lines.append(f"  parameter {parameter.Name} : {parameter.TypeLabel}{default}")
+
+		for pinGroup in symbol.PinGroups:
+			if pinGroup.Name is not None:
+				lines.append(f"  -- {pinGroup.Name}")
+
+			for pin in pinGroup.Pins:
+				side = "left" if pin.Side is PinSide.Left else "right"
+				lines.append(f"  {side:<9} {pin.Name} : {pin.TypeLabel}")
+
+		return "\n".join(lines)
+
+
+@export
+class SymbolDirective(VHDLDirective, SymbolDirectiveMixin):
 	"""
 	The directive ``vhdl:symbol``: an entity's or a component's interface symbol.
 
@@ -194,12 +248,7 @@ class SymbolDirective(VHDLDirective):
 		if document is not None and (path := getattr(document, "Path", None)) is not None:
 			self.env.note_dependency(str(path))
 
-		symbol = VHDLConverter(self._Format).Convert(unit)
-		text =   self._Text(symbol)
-		node =   SymbolNode(text, text, symbol=symbol, classes=["vhdl", "vhdl-symbol"])
-		self.set_source_info(node)
-
-		return [node]
+		return [self._Symbol(unit)]
 
 	@staticmethod
 	def _Candidates(
@@ -266,33 +315,3 @@ class SymbolDirective(VHDLDirective):
 			findIn(parts[0], parts[1:])
 
 		return candidates
-
-	@staticmethod
-	def _Text(symbol: InterfaceSymbol) -> str:
-		"""
-		Write an interface symbol as text: its name, then a line per parameter and per pin.
-
-		A parameter's line starts with ``parameter``, a pin's line with its side, ``left`` or ``right``; a named group's
-		parameters or pins follow a line with the group's name.
-
-		:param symbol: The interface symbol.
-		:returns:      The text.
-		"""
-		lines = [symbol.Name]
-		for parameterGroup in symbol.ParameterGroups:
-			if parameterGroup.Name is not None:
-				lines.append(f"  -- {parameterGroup.Name}")
-
-			for parameter in parameterGroup.Parameters:
-				default = "" if parameter.DefaultValue is None else f" := {parameter.DefaultValue}"
-				lines.append(f"  parameter {parameter.Name} : {parameter.TypeLabel}{default}")
-
-		for pinGroup in symbol.PinGroups:
-			if pinGroup.Name is not None:
-				lines.append(f"  -- {pinGroup.Name}")
-
-			for pin in pinGroup.Pins:
-				side = "left" if pin.Side is PinSide.Left else "right"
-				lines.append(f"  {side:<9} {pin.Name} : {pin.TypeLabel}")
-
-		return "\n".join(lines)

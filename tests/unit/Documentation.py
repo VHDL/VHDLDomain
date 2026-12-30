@@ -46,7 +46,6 @@ from docutils.parsers.rst     import Parser
 from docutils.utils           import new_document
 from sphinx.errors            import ConfigError
 
-from pyTooling.Exceptions     import MissingDependencyError
 from pyTooling.Testing        import Testcase
 
 from VHDLDomain.Directive     import VHDLDirective
@@ -108,7 +107,7 @@ CONF = dedent("""\
 """)
 
 
-PAGE = "Page\n####\n\n.. vhdl:design:: Demo\n   :no-index:\n\n.. vhdl:library:: lib_A\n   :no-index:\n\n"
+PAGE = "Page\n####\n\n.. vhdl:current-design:: Demo\n\n.. vhdl:current-library:: lib_A\n\n"
 """The page's beginning, in design ``Demo`` and library ``lib_A``."""
 
 
@@ -157,17 +156,6 @@ class Converter(Testcase):
 		self.assertIsInstance(result[1], nodes.table)
 		self.assertIsInstance(result[2], nodes.bullet_list)
 		self.assertIn("github-task-list", result[2]["classes"])
-
-	def test_MissingDependency(self) -> None:
-		with patch.dict(modules, {"markdown_it": None}):
-			with self.assertRaises(MissingDependencyError) as context:
-				MarkdownConverter(DocumentationSyntax.Markdown)
-
-		self.assertEqual("Optional dependency 'markdown-it-py' not installed.", str(context.exception))
-		self.assertEqual(
-			["Install 'markdown-it-py'.", "Or install VHDLDomain with extra 'VHDLDomain[markdown]'."],
-			context.exception.__notes__
-		)
 
 
 class Directive(Project):
@@ -226,9 +214,9 @@ class Directive(Project):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:10: WARNING: vhdl:entity: Documentation comments in 'gfm' written as text: Optional "
-				"dependency 'markdown-it-py' not installed. Install 'markdown-it-py'. Or install VHDLDomain with extra "
-				"'VHDLDomain[markdown]'. [vhdl.markdown]"
+				"/src/page.rst:8: WARNING: vhdl:entity: Documentation comments in 'gfm' written as text: Optional "
+				"dependency 'markdown-it-py' not installed. Either install VHDLDomain with extra 'VHDLDomain[markdown]' or "
+				"install 'markdown-it-py' directly. [vhdl.markdown]"
 			],
 			self._warningLines()
 		)
@@ -239,7 +227,7 @@ class Directive(Project):
 
 		self.assertEqual(
 			[
-				"/src/page.rst:10: ERROR: Error in \"vhdl:entity\" directive:",
+				"/src/page.rst:8: ERROR: Error in \"vhdl:entity\" directive:",
 				"invalid option value: (option: \"doc-syntax\"; value: 'asciidoc')",
 				"'asciidoc' is not a valid DocumentationSyntax..",
 			],
@@ -259,17 +247,11 @@ class Directive(Project):
 class WithoutExtension(Project):
 	_CONF: ClassVar[str] = CONF.replace(
 		'extensions = ["pyTooling.Sphinx", "VHDLDomain"]', 'extensions = ["VHDLDomain"]'
-	)  #: The project's :file:`conf.py`, without extension ``pyTooling.Sphinx``.
+	)  #: The project's :file:`conf.py`, not listing the extension ``pyTooling.Sphinx``.
 
 	def test_Markdown(self) -> None:
-		"""Without extension ``pyTooling.Sphinx``, a comment in Markdown is text, warned about once."""
+		"""A comment in Markdown is translated: VHDLDomain loads the extension itself."""
 		self._build({"page": f"{PAGE}.. vhdl:entity:: Plain\n\n.. vhdl:entity:: Display\n"}, vhdl_doc_syntax="gfm")
 
-		self.assertEqual(
-			[
-				"/src/page.rst:10: WARNING: vhdl:entity: Documentation comments in 'gfm' written as text: Extension "
-				"'pyTooling.Sphinx' isn't loaded. [vhdl.markdown]"
-			],
-			self._warningLines()
-		)
-		self.assertIn("<p>`code` and *emphasis*.</p>", self._html("page"))
+		self.assertEqual([], self._warningLines())
+		self.assertIn("and <em>emphasis</em>.</p>", self._html("page"))

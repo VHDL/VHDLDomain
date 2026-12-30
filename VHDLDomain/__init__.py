@@ -47,14 +47,17 @@ design, a library or a design unit from the model, and a role refers to what a d
 .. rubric:: What it registers
 
 * Directives: ``vhdl:design``, ``vhdl:library``, ``vhdl:context``, ``vhdl:entity``, ``vhdl:package``,
-  ``vhdl:configuration``, ``vhdl:symbol``
+  ``vhdl:configuration``, ``vhdl:symbol``, ``vhdl:current-design``, ``vhdl:current-library``, ``vhdl:dependency-graph``,
+  ``vhdl:compile-order-graph``, ``vhdl:hierarchy-graph``
 * Roles: ``:vhdl:design:``, ``:vhdl:lib:``, ``:vhdl:ctx:``, ``:vhdl:ent:``, ``:vhdl:arch:``, ``:vhdl:pack:``,
   ``:vhdl:config:``, ``:vhdl:type:``, ``:vhdl:const:``, ``:vhdl:sig:``, ``:vhdl:var:``, ``:vhdl:comp:``,
-  ``:vhdl:func:``, ``:vhdl:proc:``, ``:vhdl:generic:``, ``:vhdl:port:``
-* Indices: ``vhdl-entities``, ``vhdl-packages``, ``vhdl-subprograms``, ``vhdl-types``
+  ``:vhdl:view:``, ``:vhdl:func:``, ``:vhdl:proc:``, ``:vhdl:generic:``, ``:vhdl:port:``
+* Indices: ``vhdl-entities``, ``vhdl-packages``, ``vhdl-subprograms``, ``vhdl-types``, ``vhdl-views``
 * Configuration values ``vhdl_designs``, ``vhdl_architectures``, ``vhdl_architecture_descriptions``,
-  ``vhdl_reference_popups``, ``vhdl_style``, ``vhdl_add_library_names``, ``vhdl_undoc_members``, ``vhdl_doc_syntax``
+  ``vhdl_reference_popups``, ``vhdl_style``, ``vhdl_add_library_names``, ``vhdl_undoc_members``, ``vhdl_doc_syntax``,
+  ``vhdl_symbol``
 * Node :class:`~VHDLDomain.Symbol.Directive.SymbolNode` with visitors for HTML and LaTeX, and LaTeX package ``tikz``
+* Extension ``pyTooling.Sphinx``, unless :file:`conf.py` lists it: the domain uses its nodes
 * Nodes :class:`~VHDLDomain.Popup.PopupReferenceNode` and :class:`~VHDLDomain.Popup.PopupNode` with visitors for HTML,
   and the stylesheet :file:`VHDLDomain.css` (see :mod:`VHDLDomain.Popup`)
 * Generated pages per library and design unit, for a design declared with ``pages`` (see :mod:`VHDLDomain.Pages`)
@@ -80,10 +83,10 @@ __author__ =    "Patrick Lehmann"
 __email__ =     "Paebbels@gmail.com"
 __copyright__ = "2016-2026, Patrick Lehmann"
 __license__ =   "Apache License, Version 2.0"
-__version__ =   "0.3.1"
+__version__ =   "0.4.0"
 
 from pathlib                     import Path
-from typing                      import Any, ClassVar, Iterable, Iterator, Optional as Nullable
+from typing                      import Any, ClassVar, Iterable, Iterator, Mapping, Optional as Nullable
 
 from docutils                    import nodes
 from docutils.nodes              import Element, Node
@@ -106,11 +109,14 @@ from pyTooling.Exceptions        import MissingDependencyError
 from pyVHDLModel                 import Design
 
 from VHDLDomain.DesignUnit       import ArchitectureDescriptions, ArchitectureListing, ConfigurationDirective, \
-                                        ContextDirective, EntityDirective, InterfaceStyle, PackageDirective
-from VHDLDomain.Directive        import DesignDirective, LibraryDirective
+                                        ContextDirective, EntityDirective, InterfaceStyle, PackageDirective, \
+                                        SymbolDisplay
+from VHDLDomain.Directive        import CurrentDesignDirective, CurrentLibraryDirective, DesignDirective, \
+                                        LibraryDirective
 from VHDLDomain.Documentation    import DocumentationSyntax
 from VHDLDomain.Frontend         import DesignConfiguration, VHDLDomainException
-from VHDLDomain.Index            import EntityIndex, PackageIndex, SubprogramIndex, TypeIndex
+from VHDLDomain.Graph.Directive  import CompileOrderGraphDirective, DependencyGraphDirective, HierarchyGraphDirective
+from VHDLDomain.Index            import EntityIndex, ModeViewIndex, PackageIndex, SubprogramIndex, TypeIndex
 from VHDLDomain.Pages            import DesignPages
 from VHDLDomain.Popup            import PopupNode, PopupReferenceNode, html_depart_PopupNode, html_visit_PopupNode, \
                                         html_visit_PopupReferenceNode, installStylesheet
@@ -137,6 +143,7 @@ OBJECT_TYPES: dict[str, str] = {
 	"signal":        "signal",
 	"variable":      "shared variable",
 	"component":     "component",
+	"view":          "mode view",
 	"function":      "function",
 	"procedure":     "procedure",
 	"generic":       "generic",
@@ -157,6 +164,7 @@ ROLES: dict[str, tuple[str, ...]] = {
 	"sig":     ("signal", ),
 	"var":     ("variable", ),
 	"comp":    ("component", ),
+	"view":    ("view", ),
 	"func":    ("function", ),
 	"proc":    ("procedure", ),
 	"generic": ("generic", ),
@@ -235,13 +243,18 @@ class VHDLDomain(Domain):
 	}  #: The object types, each with the roles referring to it.
 
 	directives: ClassVar[dict[str, type]] = {
-		"design":        DesignDirective,
-		"library":       LibraryDirective,
-		"context":       ContextDirective,
-		"entity":        EntityDirective,
-		"package":       PackageDirective,
-		"configuration": ConfigurationDirective,
-		"symbol":        SymbolDirective,
+		"design":              DesignDirective,
+		"library":             LibraryDirective,
+		"context":             ContextDirective,
+		"entity":              EntityDirective,
+		"package":             PackageDirective,
+		"configuration":       ConfigurationDirective,
+		"symbol":              SymbolDirective,
+		"current-design":      CurrentDesignDirective,
+		"current-library":     CurrentLibraryDirective,
+		"dependency-graph":    DependencyGraphDirective,
+		"compile-order-graph": CompileOrderGraphDirective,
+		"hierarchy-graph":     HierarchyGraphDirective,
 	}  #: The directives, by name.
 
 	roles: ClassVar[dict[str, XRefRole]] = {  # type: ignore[assignment]
@@ -253,6 +266,7 @@ class VHDLDomain(Domain):
 		PackageIndex,
 		SubprogramIndex,
 		TypeIndex,
+		ModeViewIndex,
 	]  #: The indices, each a page ``vhdl-<name>``, e.g. ``vhdl-entities``.
 
 	dangling_warnings: ClassVar[dict[str, str]] = {
@@ -295,6 +309,9 @@ class VHDLDomain(Domain):
 	#: ``doc_syntax``
 	#:    The syntax of the documentation comments, a value of :class:`~VHDLDomain.Documentation.DocumentationSyntax`,
 	#:    ``None`` for its default; option ``:doc-syntax:`` overrides it.
+	#: ``symbol``
+	#:    Whether ``vhdl:entity`` draws the entity's interface symbol, a value of
+	#:    :class:`~VHDLDomain.DesignUnit.SymbolDisplay`, ``None`` for its default; option ``:symbol:`` overrides it.
 	configValues: ClassVar[dict[str, tuple[Any, str, Any]]] = {
 		"designs":                   ({},       "env",  dict),
 		"architectures":             (None,     "env",  (str, ArchitectureListing)),
@@ -304,6 +321,7 @@ class VHDLDomain(Domain):
 		"add_library_names":         (False,    "env",  bool),
 		"undoc_members":             (True,     "env",  bool),
 		"doc_syntax":                (None,     "env",  (str, DocumentationSyntax)),
+		"symbol":                    (None,     "env",  (str, SymbolDisplay)),
 	}
 
 	_designs:    dict[str, Design]                                     #: The designs read by this build, by name.
@@ -349,7 +367,14 @@ class VHDLDomain(Domain):
 		"""
 		return self._designs
 
-	def AddDesign(self, name: str, design: Design, pages: Nullable[str] = None, source: Nullable[Path] = None) -> None:
+	def AddDesign(
+		self,
+		name:        str,
+		design:      Design,
+		pages:       Nullable[str] = None,
+		source:      Nullable[Path] = None,
+		unitOptions: Nullable[Mapping[str, Mapping[str, Nullable[str]]]] = None
+	) -> None:
 		"""
 		Add a design, which the directives can describe, and generate its pages.
 
@@ -362,6 +387,9 @@ class VHDLDomain(Domain):
 		                             no pages.
 		:param source:               Optional, the file or directory Sphinx regards as the pages' source. Default:
 		                             ``None``, the Sphinx source directory.
+		:param unitOptions:          Optional, options for the directives of the generated pages: per kind of design unit,
+		                             e.g. ``entity``, the options' values as text, ``None`` for an option without value.
+		                             Default: ``None``, no options.
 		:raises ValueError:          If parameter 'name' is ``None`` or empty.
 		:raises TypeError:           If parameter 'name' is not of type :class:`str`.
 		:raises ValueError:          If parameter 'design' is ``None``.
@@ -390,7 +418,7 @@ class VHDLDomain(Domain):
 		self._designs[normalizedName] = design
 		if pages is not None:
 			source = Path(self.env.srcdir) if source is None else source
-			DesignPages.AddPages(self.env, name, design, pages, source)
+			DesignPages.AddPages(self.env, name, design, pages, source, unitOptions)
 
 	def GetDesign(self, name: str) -> Nullable[Design]:
 		"""
@@ -671,11 +699,12 @@ class VHDLDomain(Domain):
 def readConfiguration(sphinx: Sphinx, config: Config) -> None:
 	"""
 	Call-back for Sphinx' ``config-inited`` event, replacing ``vhdl_architectures``, ``vhdl_architecture_descriptions``,
-	``vhdl_style`` and ``vhdl_doc_syntax`` by the member of their enumeration they name - ``None`` names the default.
+	``vhdl_style``, ``vhdl_doc_syntax`` and ``vhdl_symbol`` by the member of their enumeration they name - ``None`` names
+	the default.
 
 	The enumerations are :class:`~VHDLDomain.DesignUnit.ArchitectureListing`,
-	:class:`~VHDLDomain.DesignUnit.ArchitectureDescriptions`, :class:`~VHDLDomain.DesignUnit.InterfaceStyle` and
-	:class:`~VHDLDomain.Documentation.DocumentationSyntax`.
+	:class:`~VHDLDomain.DesignUnit.ArchitectureDescriptions`, :class:`~VHDLDomain.DesignUnit.InterfaceStyle`,
+	:class:`~VHDLDomain.Documentation.DocumentationSyntax` and :class:`~VHDLDomain.DesignUnit.SymbolDisplay`.
 
 	:param sphinx:       The Sphinx application.
 	:param config:       The configuration, after :file:`conf.py` was read.
@@ -694,12 +723,16 @@ def readConfiguration(sphinx: Sphinx, config: Config) -> None:
 	:raises ConfigError: If ``vhdl_doc_syntax`` names no member of
 	                     :class:`~VHDLDomain.Documentation.DocumentationSyntax`. |br|
 	                     The note lists the allowed values.
+	:raises ConfigError: If ``vhdl_symbol`` is neither ``None`` nor a string.
+	:raises ConfigError: If ``vhdl_symbol`` names no member of :class:`~VHDLDomain.DesignUnit.SymbolDisplay`. |br|
+	                     The note lists the allowed values.
 	"""
 	for name, enumeration, meaning in (
 		("vhdl_architectures",             ArchitectureListing,      "listing of architectures"),
 		("vhdl_architecture_descriptions", ArchitectureDescriptions, "choice of architecture descriptions"),
 		("vhdl_style",                     InterfaceStyle,           "style of interface lists"),
 		("vhdl_doc_syntax",                DocumentationSyntax,      "syntax of documentation comments"),
+		("vhdl_symbol",                    SymbolDisplay,            "choice of the interface symbol"),
 	):
 		if (value := config[name]) is not None and not isinstance(value, str):
 			ex = ConfigError(f"conf.py: {name}: Value is not of type 'str'.")
@@ -729,7 +762,9 @@ def readDesigns(sphinx: Sphinx) -> None:
 		try:
 			configuration = DesignConfiguration.Parse(name, value, Path(sphinx.srcdir))
 			design =        configuration.Load()
-			domain.AddDesign(configuration.Name, design, configuration.Pages, configuration.Directory)
+			domain.AddDesign(
+				configuration.Name, design, configuration.Pages, configuration.Directory, configuration.UnitOptions
+			)
 		except (VHDLDomainException, MissingDependencyError) as ex:
 			notes = "".join(f"\n  {note}" for note in getattr(ex, "__notes__", []))
 			_logger.error(f"Design '{name}' not read: {ex}{notes}", type=VHDLDomain.name, subtype="design")
@@ -763,6 +798,9 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_node(SymbolNode, html=(html_visit_SymbolNode, None), latex=(latex_visit_SymbolNode, None))
 	sphinx.add_latex_package("tikz")
 	sphinx.connect("builder-inited", loadTikZLibraries)
+
+	# loaded only once, also if conf.py lists it: the nodes of a graph and of a comment in Markdown are its nodes
+	sphinx.setup_extension("pyTooling.Sphinx")
 
 	sphinx.add_node(PopupReferenceNode, html=(html_visit_PopupReferenceNode, None))
 	sphinx.add_node(PopupNode, html=(html_visit_PopupNode, html_depart_PopupNode))

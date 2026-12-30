@@ -36,8 +36,9 @@ from pyVHDLModel.DesignUnit import Component, Entity, Package
 from pyVHDLModel.Expression import FunctionCall, IntegerLiteral
 from pyVHDLModel.Interface  import GenericConstantInterfaceItem, GenericFunctionInterfaceItem, \
                                    GenericPackageInterfaceItem, GenericProcedureInterfaceItem, \
-                                   GenericTypeInterfaceItem, PortSimpleSignalInterfaceItem, \
-                                   PortViewSignalInterfaceItem
+                                   GenericTypeInterfaceItem, PortArrayViewSignalInterfaceItem, \
+                                   PortRecordViewSignalInterfaceItem, PortSignalInterfaceItem, \
+                                   PortSimpleSignalInterfaceItem
 from pyVHDLModel.Name       import SelectedName, SimpleName
 from pyVHDLModel.Symbol     import ConstrainedArraySubtypeSymbol, ConstrainedScalarSubtypeSymbol, ModeViewSymbol, \
                                    SimpleSubtypeSymbol
@@ -75,7 +76,7 @@ def vector(name: str, high: int) -> ConstrainedArraySubtypeSymbol:
 	)
 
 
-def pins(*ports: PortSimpleSignalInterfaceItem | PortViewSignalInterfaceItem) -> dict[str, Pin]:
+def pins(*ports: PortSignalInterfaceItem) -> dict[str, Pin]:
 	"""
 	Convert an entity of the given ports, and return its pins.
 
@@ -239,10 +240,20 @@ class Sides(Testcase):
 
 	def test_View(self) -> None:
 		"""A port with a mode view is a bus on the right edge, typed ``view <name>``."""
-		pin = pins(PortViewSignalInterfaceItem(("Stream", ), ModeViewSymbol(SimpleName("Source"))))["Stream"]
+		pin = pins(PortRecordViewSignalInterfaceItem(("Stream", ), ModeViewSymbol(SimpleName("Source"))))["Stream"]
 
 		self.assertIs(PinSide.Right, pin.Side)
 		self.assertEqual("view Source", pin.TypeLabel)
+		self.assertTrue(pin.IsBus)
+
+	def test_View_Array(self) -> None:
+		"""If the mode view applies to the elements of an array, its name is in parentheses."""
+		pin = pins(
+			PortArrayViewSignalInterfaceItem(("Streams", ), ModeViewSymbol(SimpleName("Source")), subtype("T_STREAMS"))
+		)["Streams"]
+
+		self.assertIs(PinSide.Right, pin.Side)
+		self.assertEqual("view (Source)", pin.TypeLabel)
 		self.assertTrue(pin.IsBus)
 
 

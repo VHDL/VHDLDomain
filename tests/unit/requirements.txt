@@ -1,13 +1,13 @@
 -r ../../requirements.txt
 
 # Coverage collection
-Coverage ~= 7.17
+Coverage ~= 7.18
 
 # Markdown documentation comments (extra 'markdown')
-markdown-it-py ~= 4.2
-mdit-py-plugins ~= 0.6
+markdown-it-py ~= 4.4
+mdit-py-plugins ~= 0.8
 
 # Test Runner
 pytest ~= 9.2
 pytest-cov ~= 7.1
-pytest-xdist ~= 3.8
+pytest-xdist ~= 3.9

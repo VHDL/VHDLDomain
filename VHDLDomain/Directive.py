@@ -32,29 +32,31 @@
 """
 The directives of the domain ``vhdl``: each describes an object of a design read into the domain.
 
-``vhdl:design`` and ``vhdl:library`` set the design and library the following directives and references of the
-document are in, until the next one.
+``vhdl:design`` and ``vhdl:library`` also set the design and library the following directives and references of the
+document are in, until the next one. ``vhdl:current-design`` and ``vhdl:current-library`` only set them.
 """
 from __future__                  import annotations
 
-from typing                      import TYPE_CHECKING, ClassVar, Optional as Nullable
+from typing                      import TYPE_CHECKING, Any, ClassVar, Mapping, Optional as Nullable
 
 from docutils                    import nodes
 from docutils.nodes              import Node
 from docutils.parsers.rst        import directives
+from docutils.statemachine       import StringList
 from sphinx                      import addnodes
-from sphinx.util.docutils        import SphinxDirective, is_node_registered
+from sphinx.util.docutils        import SphinxDirective
 from sphinx.util.logging         import getLogger
 from sphinx.util.nodes           import make_id
 
 from pyTooling.Decorators        import export
 from pyTooling.Exceptions        import MissingDependencyError
-from pyTooling.Sphinx.Node       import TaskListCheckbox
 
 from pyVHDLModel                 import Design, Library
 from pyVHDLModel.Formatting.VHDL import VHDLWriter
+from pyVHDLModel.Predefined      import PredefinedLibrary
 
 from VHDLDomain.Documentation    import DocumentationSyntax, MarkdownConverter
+from VHDLDomain.Options          import optionsParser
 from VHDLDomain.Pages            import DesignPages
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -109,6 +111,30 @@ class VHDLDirective(SphinxDirective):
 
 		return name, design
 
+	def _Describe(self, directiveName: str, name: str, designName: str, options: Mapping[str, Any]) -> list[Node]:
+		"""
+		Describe an object by the directive for its kind, and hand options over to it.
+
+		The object is described without target and index entry, if this directive has option ``:no-index:``, or if the
+		design has generated pages, because the object is described there.
+
+		:param directiveName: The directive's name in the domain, as ``entity``.
+		:param name:          The object's name, the directive's argument.
+		:param designName:    The design the object is in.
+		:param options:       The converted options of the directive.
+		:returns:             The nodes the directive creates.
+		"""
+		directiveOptions = {**options, "design": designName}
+		if "no-index" in self.options or DesignPages.HasPages(designName.lower()):
+			directiveOptions["no-index"] = None
+
+		directive = self._Domain().directives[directiveName](
+			f"vhdl:{directiveName}", [name], directiveOptions, StringList(), self.lineno, self.content_offset,
+			self.block_text, self.state, self.state_machine
+		)
+
+		return directive.run()  # type: ignore[no-any-return]
+
 	def _NodeID(self, objectType: str, qualifiedName: str) -> str:
 		"""
 		Return the anchor of a described object, unique in the document.
@@ -160,16 +186,13 @@ class VHDLDirective(SphinxDirective):
 		"""
 		Convert the text of a documentation comment in Markdown, by a :class:`~VHDLDomain.Documentation.MarkdownConverter`.
 
-		Without the extra ``markdown``, or without the extension ``pyTooling.Sphinx`` - whose nodes write a task list's
-		checkboxes and a line break -, the text is written as paragraphs, and warned about once per build.
+		Without the extra ``markdown``, the text is written as paragraphs, and warned about once per build.
 
 		:param text:   The comment's text, without the comment markers.
 		:param syntax: The Markdown syntax.
 		:returns:      The nodes.
 		"""
-		if not is_node_registered(TaskListCheckbox):
-			problem = "Extension 'pyTooling.Sphinx' isn't loaded."
-		elif (converter := self._markdownConverters.get(syntax, None)) is not None:
+		if (converter := self._markdownConverters.get(syntax, None)) is not None:
 			return converter.Convert(text, self.state.document, self.get_location())
 		else:
 			try:
@@ -239,8 +262,11 @@ class DesignDirective(VHDLDirective):
 
 	The argument is the design's name, a key of ``vhdl_designs``. Every directive and reference following it in the
 	document is in this design. The directive writes no visible output except its content; placed above a page's title,
-	its target is the title, as a label is. With ``:no-index:``, it only makes the design the current one - for the
-	other pages of a design.
+	its target is the title, as a label is. With ``:no-index:``, it has no target and index entry. On the other pages of
+	a design, ``vhdl:current-design`` makes it the current one, see :class:`CurrentDesignDirective`.
+
+	With option ``:library:``, the design's libraries are described too, except the predefined ones, each by
+	``vhdl:library`` with the options given as the option's value.
 
 	A design with generated pages (key ``pages`` in ``vhdl_designs``) lists its library pages in a hidden table of
 	contents, so they are below the directive's document in the navigation.
@@ -250,19 +276,23 @@ class DesignDirective(VHDLDirective):
 
 	has_content =        True                            #: The content describes the design.
 	required_arguments = 1                               #: The design's name.
-	option_spec =        {"no-index": directives.flag}   #: Make the design current, without a target and index entry.
+	option_spec =        {
+		"no-index": directives.flag,
+		"library":  optionsParser("library"),
+	}  #: Describe the design without a target and index entry; describe its libraries, with the options of
+	#: ``vhdl:library``.
 
 	def run(self) -> list[Node]:
 		"""
-		Register the design, make it the current one, and parse the content.
+		Register the design, make it the current one, parse the content, and describe the libraries.
 
-		:returns: An index node, the design's target and the content's nodes.
+		:returns: An index node, the design's target, the content's nodes and the libraries' descriptions.
 		"""
 		name = self.arguments[0].strip()
 		self.env.ref_context["vhdl:design"] = name
 		self.env.ref_context.pop("vhdl:library", None)
 
-		if self._Domain().GetDesign(name) is None:
+		if (design := self._Domain().GetDesign(name)) is None:
 			_logger.warning(
 				f"{self.directiveName}: Design '{name}' was not read.",
 				location=self.get_location(), type=self._WARNING_TYPE, subtype="design"
@@ -270,8 +300,39 @@ class DesignDirective(VHDLDirective):
 
 		result = [] if "no-index" in self.options else self._Target("design", name, f"{name} (VHDL design)")
 		result.extend(self.parse_content_to_nodes())
+		if design is not None and (libraryOptions := self.options.get("library", None)) is not None:
+			result.extend(self._Libraries(name, design, libraryOptions))
+
 		if "no-index" not in self.options and DesignPages.HasPages(name.lower()):
 			result.append(DesignPages.GetPages(name.lower()).TableOfContents(self.env.docname))
+
+		return result
+
+	def _Libraries(self, designName: str, design: Design, options: Mapping[str, Any]) -> list[Node]:
+		"""
+		Describe the design's libraries, except the predefined ones, each below a rubric with its name.
+
+		No library is current afterwards.
+
+		:param designName: The design's name.
+		:param design:     The design.
+		:param options:    The converted options of ``vhdl:library``.
+		:returns:          The libraries' descriptions.
+		"""
+		result: list[Node] = []
+		for library in design.Libraries.values():
+			if isinstance(library, PredefinedLibrary):
+				continue
+
+			title =       f"Library {library.Identifier}"
+			description = self._Describe("library", library.Identifier, designName, options)
+			while len(description) > 0 and isinstance(description[0], (addnodes.index, nodes.target)):
+				result.append(description.pop(0))
+
+			result.append(nodes.rubric(title, title))
+			result.extend(description)
+
+		self.env.ref_context.pop("vhdl:library", None)
 
 		return result
 
@@ -290,7 +351,20 @@ class LibraryDirective(VHDLDirective):
 	The argument is the library's name; without ``:design:``, the library is in the current design. Every directive and
 	reference following it in the document is in this library. The directive writes the library's documentation, its
 	content, and a table of the library's design units - each name referring to the unit's description, if there is
-	one. With ``:no-index:``, it only makes the library the current one, and writes nothing.
+	one. With ``:no-index:``, the library is described without a target and index entry. To make a library the current one
+	without describing it, use ``vhdl:current-library``, see :class:`CurrentLibraryDirective`.
+
+	The options ``:context:``, ``:entity:``, ``:package:`` and ``:configuration:`` describe the library's design units of
+	that kind below the table, each by the directive of that name, with the options given as the option's value, see
+	:mod:`VHDLDomain.Options`:
+
+	.. code-block:: rst
+
+	   .. vhdl:library:: lib_Utilities
+	      :entity:
+	         :symbol: show
+	         :architectures: multiple
+	      :package:
 	"""
 
 	directiveName: ClassVar[str] = "vhdl:library"  #: Name the directive is invoked by.
@@ -298,11 +372,17 @@ class LibraryDirective(VHDLDirective):
 	has_content =        True  #: The content describes the library.
 	required_arguments = 1     #: The library's name.
 	option_spec =        {
-		"design":   directives.unchanged_required,
-		"no-index": directives.flag,
-	}  #: The design, if not the current one; ``:no-index:`` makes the library current, without describing it.
+		"design":        directives.unchanged_required,
+		"no-index":      directives.flag,
+		"context":       optionsParser("context"),
+		"entity":        optionsParser("entity"),
+		"package":       optionsParser("package"),
+		"configuration": optionsParser("configuration"),
+	}  #: The design, if not the current one; ``:no-index:`` describes the library without a target and index entry; per
+	#: kind of design unit, describe the units, with the options of the kind's directive.
 
-	#: The kinds of design units the table lists, with the collection of :class:`~pyVHDLModel.Library` and the role.
+	#: The kinds of design units the table lists, with the collection of :class:`~pyVHDLModel.Library` and the role. The
+	#: lower-case kind names the directive and the option describing its units.
 	_UNIT_KINDS: ClassVar[tuple[tuple[str, str, str], ...]] = (
 		("Context",       "Contexts",       "ctx"),
 		("Entity",        "Entities",       "ent"),
@@ -312,7 +392,8 @@ class LibraryDirective(VHDLDirective):
 
 	def run(self) -> list[Node]:
 		"""
-		Register the library, make it the current one, and write its documentation, content and design units.
+		Register the library, make it the current one, write its documentation, content and table of design units, and
+		describe the design units.
 
 		:returns: An index node, the library's target, and the library's description.
 		"""
@@ -323,10 +404,12 @@ class LibraryDirective(VHDLDirective):
 
 		self.env.ref_context["vhdl:design"] =  designName
 		self.env.ref_context["vhdl:library"] = name
-		if "no-index" in self.options:
-			return []
 
-		result = self._Target("library", f"{designName}.{name}", f"{name} (VHDL library in {designName})")
+		if "no-index" in self.options:
+			result = []
+		else:
+			result = self._Target("library", f"{designName}.{name}", f"{name} (VHDL library in {designName})")
+
 		if design is None:
 			return result
 
@@ -343,6 +426,13 @@ class LibraryDirective(VHDLDirective):
 		result.extend(self.parse_content_to_nodes())
 		if (table := self._DesignUnits(library)) is not None:
 			result.append(table)
+
+		for kindName, collectionName, _ in self._UNIT_KINDS:
+			if (options := self.options.get(directiveName := kindName.lower(), None)) is None:
+				continue
+
+			for unit in getattr(library, collectionName).values():
+				result.extend(self._Describe(directiveName, f"{library.Identifier}.{unit.Identifier}", designName, options))
 
 		return result
 
@@ -387,3 +477,86 @@ class LibraryDirective(VHDLDirective):
 		tableBody.extend(rows)
 
 		return table
+
+
+@export
+class CurrentDesignDirective(VHDLDirective):
+	"""
+	The directive ``vhdl:current-design``: the current design of the document, without describing it.
+
+	.. code-block:: rst
+
+	   .. vhdl:current-design:: StopWatch
+
+	The argument is the design's name, a key of ``vhdl_designs``. Every directive and reference following it in the
+	document is in this design; no library is current until the next ``vhdl:library`` or ``vhdl:current-library``. The
+	directive writes nothing, as ``py:currentmodule`` of Sphinx' Python domain.
+	"""
+
+	directiveName: ClassVar[str] = "vhdl:current-design"  #: Name the directive is invoked by.
+
+	has_content =        False  #: The directive has no content.
+	required_arguments = 1      #: The design's name.
+
+	def run(self) -> list[Node]:
+		"""
+		Make the design the current one.
+
+		:returns: No nodes.
+		"""
+		name = self.arguments[0].strip()
+
+		self.env.ref_context["vhdl:design"] = name
+		self.env.ref_context.pop("vhdl:library", None)
+
+		if self._Domain().GetDesign(name) is None:
+			_logger.warning(
+				f"{self.directiveName}: Design '{name}' was not read.",
+				location=self.get_location(), type=self._WARNING_TYPE, subtype="design"
+			)
+
+		return []
+
+
+@export
+class CurrentLibraryDirective(VHDLDirective):
+	"""
+	The directive ``vhdl:current-library``: the current library of the document, without describing it.
+
+	.. code-block:: rst
+
+	   .. vhdl:current-library:: lib_StopWatch
+	      :design: StopWatch
+
+	The argument is the library's name; without ``:design:``, the library is in the current design. Every directive and
+	reference following it in the document is in this library. The directive writes nothing, as ``py:currentmodule`` of
+	Sphinx' Python domain.
+	"""
+
+	directiveName: ClassVar[str] = "vhdl:current-library"  #: Name the directive is invoked by.
+
+	has_content =        False                                      #: The directive has no content.
+	required_arguments = 1                                          #: The library's name.
+	option_spec =        {"design": directives.unchanged_required}  #: The design, if not the current one.
+
+	def run(self) -> list[Node]:
+		"""
+		Make the library, and the design it is in, the current ones.
+
+		:returns: No nodes.
+		"""
+		name = self.arguments[0].strip()
+		designName, design = self._CurrentDesign()
+		if designName is None:
+			return []
+
+		self.env.ref_context["vhdl:design"] =  designName
+		self.env.ref_context["vhdl:library"] = name
+
+		if design is not None and name.lower() not in design.Libraries:
+			_logger.warning(
+				f"{self.directiveName}: Library '{name}' is not in design '{designName}'.",
+				location=self.get_location(), type=self._WARNING_TYPE, subtype="library"
+			)
+
+		return []

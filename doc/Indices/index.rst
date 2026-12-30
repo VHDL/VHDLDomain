@@ -26,6 +26,9 @@ documentation describes several. A subprogram's entry shows its signature, so it
    * - Type Index
      - types and subtypes
      - ``:ref:`vhdl-types```
+   * - Mode View Index
+     - mode views (VHDL-2019)
+     - ``:ref:`vhdl-views```
 
 An index can be listed in a table of contents by its name, e.g. ``vhdl-entities``: the domain registers its index pages
 as generated documents, as Sphinx registers ``genindex``. As for ``genindex``, the LaTeX builder warns about such an

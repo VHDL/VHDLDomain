@@ -138,4 +138,5 @@ License
    VHDL Package Index <vhdl-packages>
    VHDL Subprogram Index <vhdl-subprograms>
    VHDL Type Index <vhdl-types>
+   VHDL Mode View Index <vhdl-views>
    TODO
