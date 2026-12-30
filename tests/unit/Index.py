@@ -74,6 +74,25 @@ class Indices(DesignUnitProject):
 		self.assertIn('<a class="reference internal" href="vhdl-entities.html">Entities</a>', html)
 		self.assertIn('<a class="reference internal" href="vhdl-types.html">Type Index</a>', html)
 
+	def test_NoEntries(self) -> None:
+		"""An index without entries has a page, as a table of contents or a reference may name it."""
+		index = "Index\n#####\n\n:ref:`vhdl-views`\n\n.. toctree::\n\n   vhdl-packages\n"
+		self._page(".. vhdl:entity:: Counter\n", {"index": index})
+
+		self.assertEqual([], self._warningLines())
+		self.assertIn("<p>The documentation describes no packages.</p>", self._html("vhdl-packages"))
+		self.assertIn("<p>The documentation describes no mode views.</p>", self._html("vhdl-views"))
+		self.assertNotIn("The documentation describes no", self._html("vhdl-entities"))
+		self.assertNotIn('title="Package Index"', self._html("page"))
+
+	def test_NoEntries_Configuration(self) -> None:
+		"""``html_domain_indices`` selects the indices, with and without entries."""
+		self._page(".. vhdl:entity:: Counter\n", html_domain_indices=["vhdl-views"])
+
+		self.assertIn("<p>The documentation describes no mode views.</p>", self._html("vhdl-views"))
+		with self.assertRaises(FileNotFoundError):
+			self._html("vhdl-packages")
+
 	def test_Entries(self) -> None:
 		domain = self._page(".. vhdl:entity:: Counter\n\n.. vhdl:package:: Utilities\n")
 

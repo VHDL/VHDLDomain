@@ -38,17 +38,20 @@ unit, the library and design unit for a declaration - and the protected type for
 the documentation describes several.
 A subprogram's entry shows its signature, so its overloads are told apart.
 
-An index is a page of its own, referred to as ``:ref:`vhdl-<index name>```, e.g. ``:ref:`vhdl-entities```.
+An index is a page of its own, referred to as ``:ref:`vhdl-<index name>```, e.g. ``:ref:`vhdl-entities```. Sphinx writes
+an index with entries only. :func:`collectEmptyIndices` writes the others, so a reference always leads to a page.
 """
 from __future__           import annotations
 
-from typing               import TYPE_CHECKING, ClassVar, Iterable, Optional as Nullable
+from typing               import TYPE_CHECKING, Any, ClassVar, Generator, Iterable, Optional as Nullable
 
 from sphinx.domains       import Index, IndexEntry
 
 from pyTooling.Decorators import export
 
 if TYPE_CHECKING:  # pragma: no cover
+	from sphinx.application import Sphinx
+
 	from VHDLDomain         import VHDLDomain
 
 
@@ -61,6 +64,7 @@ class VHDLIndex(Index):
 	"""
 
 	_OBJECT_TYPES: ClassVar[tuple[str, ...]]  #: The object types the index lists.
+	_DESCRIPTION:  ClassVar[str]              #: The object types in the plural, as a sentence names them.
 
 	def generate(self, docnames: Nullable[Iterable[str]] = None) -> tuple[list[tuple[str, list[IndexEntry]]], bool]:
 		"""
@@ -118,6 +122,7 @@ class EntityIndex(VHDLIndex):
 	shortname = "Entities"      #: Short title of the index, as a link names it.
 
 	_OBJECT_TYPES: ClassVar[tuple[str, ...]] = ("entity", )  #: The object types the index lists.
+	_DESCRIPTION:  ClassVar[str] =             "entities"    #: The object types in the plural.
 
 
 @export
@@ -131,6 +136,7 @@ class PackageIndex(VHDLIndex):
 	shortname = "Packages"       #: Short title of the index, as a link names it.
 
 	_OBJECT_TYPES: ClassVar[tuple[str, ...]] = ("package", )  #: The object types the index lists.
+	_DESCRIPTION:  ClassVar[str] =             "packages"     #: The object types in the plural.
 
 
 @export
@@ -143,7 +149,8 @@ class SubprogramIndex(VHDLIndex):
 	localname = "Subprogram Index"  #: Title of the index.
 	shortname = "Subprograms"       #: Short title of the index, as a link names it.
 
-	_OBJECT_TYPES: ClassVar[tuple[str, ...]] = ("function", "procedure")  #: The object types the index lists.
+	_OBJECT_TYPES: ClassVar[tuple[str, ...]] = ("function", "procedure")   #: The object types the index lists.
+	_DESCRIPTION:  ClassVar[str] =             "functions and procedures"  #: The object types in the plural.
 
 
 @export
@@ -156,7 +163,8 @@ class TypeIndex(VHDLIndex):
 	localname = "Type Index"  #: Title of the index.
 	shortname = "Types"       #: Short title of the index, as a link names it.
 
-	_OBJECT_TYPES: ClassVar[tuple[str, ...]] = ("type", "subtype")  #: The object types the index lists.
+	_OBJECT_TYPES: ClassVar[tuple[str, ...]] = ("type", "subtype")   #: The object types the index lists.
+	_DESCRIPTION:  ClassVar[str] =             "types and subtypes"  #: The object types in the plural.
 
 
 @export
@@ -169,4 +177,35 @@ class ModeViewIndex(VHDLIndex):
 	localname = "Mode View Index"  #: Title of the index.
 	shortname = "Mode Views"       #: Short title of the index, as a link names it.
 
-	_OBJECT_TYPES: ClassVar[tuple[str, ...]] = ("view", )  #: The object types the index lists.
+	_OBJECT_TYPES: ClassVar[tuple[str, ...]] = ("view", )    #: The object types the index lists.
+	_DESCRIPTION:  ClassVar[str] =             "mode views"  #: The object types in the plural.
+
+
+@export
+def collectEmptyIndices(sphinx: Sphinx) -> Generator[tuple[str, dict[str, Any], str], None, None]:
+	"""
+	Create the pages of the domain's indices without entries.
+
+	Sphinx writes no page for such an index, but a table of contents or a reference naming it links to the page. The
+	configuration value ``html_domain_indices`` selects the indices, as for the ones Sphinx writes. This is a handler of
+	event ``html-collect-pages``.
+
+	:param sphinx: The Sphinx application.
+	:returns:      A generator of 3-tuples consisting of:
+
+	               * The name of the page, e.g. ``vhdl-views``.
+	               * The context of the template: title and body.
+	               * The name of the template.
+	"""
+	if (enabled := sphinx.config.html_domain_indices) is False:
+		return
+
+	written = {name for name, *_ in sphinx.builder.domain_indices}
+	domain =  sphinx.env.get_domain("vhdl")
+	for index in domain.indices:
+		documentName = f"{domain.name}-{index.name}"
+		if documentName in written or (enabled is not True and documentName not in enabled):
+			continue
+
+		body = f"<h1>{index.localname}</h1>\n<p>The documentation describes no {index._DESCRIPTION}.</p>"
+		yield documentName, {"title": index.localname, "body": body}, "page.html"
