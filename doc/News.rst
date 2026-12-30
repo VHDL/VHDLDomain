@@ -9,7 +9,7 @@ See :gh:`VHDLDomain Release Pages <VHDL/VHDLDomain/releases>` for detail release
 Version 0.4.0 (2026)
 ********************
 
-.. topic:: :gh:`v0.4.0 - unreleased <VHDL/VHDLDomain/releases/v0.4.0>`
+.. topic:: :gh:`v0.4.0 - 30.12.2026 <VHDL/VHDLDomain/releases/v0.4.0>`
 
    .. rubric:: Changes
 
