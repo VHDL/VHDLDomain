@@ -44,13 +44,12 @@ from docutils.nodes              import Node
 from docutils.parsers.rst        import directives
 from docutils.statemachine       import StringList
 from sphinx                      import addnodes
-from sphinx.util.docutils        import SphinxDirective, is_node_registered
+from sphinx.util.docutils        import SphinxDirective
 from sphinx.util.logging         import getLogger
 from sphinx.util.nodes           import make_id
 
 from pyTooling.Decorators        import export
 from pyTooling.Exceptions        import MissingDependencyError
-from pyTooling.Sphinx.Node       import TaskListCheckbox
 
 from pyVHDLModel                 import Design, Library
 from pyVHDLModel.Formatting.VHDL import VHDLWriter
@@ -187,16 +186,13 @@ class VHDLDirective(SphinxDirective):
 		"""
 		Convert the text of a documentation comment in Markdown, by a :class:`~VHDLDomain.Documentation.MarkdownConverter`.
 
-		Without the extra ``markdown``, or without the extension ``pyTooling.Sphinx`` - whose nodes write a task list's
-		checkboxes and a line break -, the text is written as paragraphs, and warned about once per build.
+		Without the extra ``markdown``, the text is written as paragraphs, and warned about once per build.
 
 		:param text:   The comment's text, without the comment markers.
 		:param syntax: The Markdown syntax.
 		:returns:      The nodes.
 		"""
-		if not is_node_registered(TaskListCheckbox):
-			problem = "Extension 'pyTooling.Sphinx' isn't loaded."
-		elif (converter := self._markdownConverters.get(syntax, None)) is not None:
+		if (converter := self._markdownConverters.get(syntax, None)) is not None:
 			return converter.Convert(text, self.state.document, self.get_location())
 		else:
 			try:

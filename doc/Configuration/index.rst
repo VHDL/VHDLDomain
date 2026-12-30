@@ -168,7 +168,9 @@ vhdl_add_library_names
 
 Whether a design unit's signature names its library, as Sphinx' ``add_module_names`` names a Python class' module:
 ``False`` (default) - ``entity Counter`` - or ``True`` - ``entity lib_Utilities.Counter``. The declarations of a
-package and the architectures of an entity are named without library and unit, as a Python class' methods.
+package and the architectures of an entity are named without library and unit, as a Python class' methods. It is the
+default of the labels in a design's graphs, too: ``Counter(rtl)`` or ``lib_Utilities.Counter(rtl)`` (see
+:ref:`DIR/graphs`).
 
 .. code-block:: Python
 
@@ -211,10 +213,10 @@ after them.
   and footnotes. GitHub's references - ``#12``, ``@user``, a commit's hash - stay text: a VHDL comment has no
   repository.
 
-Markdown needs the extra ``markdown`` (see :ref:`DEP/markdown`) and the extension ``pyTooling.Sphinx`` in
-``extensions``; pyTooling.Sphinx' :class:`~pyTooling.Sphinx.Markdown.MarkdownTranslator` translates it. A heading
-becomes a topic or a rubric, never a section. Without either, a comment in Markdown is written as text, and warned
-about once (warning type ``vhdl.markdown``). Another value ends the build with a configuration error.
+Markdown needs the extra ``markdown`` (see :ref:`DEP/markdown`); pyTooling.Sphinx'
+:class:`~pyTooling.Sphinx.Markdown.MarkdownTranslator` translates it. A heading becomes a topic or a rubric, never a
+section. Without the extra, a comment in Markdown is written as text, and warned about once (warning type
+``vhdl.markdown``). Another value ends the build with a configuration error.
 
 .. tab-set::
 
