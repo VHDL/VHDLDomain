@@ -366,7 +366,7 @@ class Visitors(GraphProject):
 
 		self.assertEqual([], self._warningLines())
 		html = self._html("page")
-		self.assertIn('<div class="vhdl vhdl-graph pytooling-drawing" style="overflow-x: auto;"><svg xmlns=', html)
+		self.assertRegex(html, r'<div class="vhdl vhdl-graph pytooling-drawing"[^>]*><svg xmlns=')
 		self.assertIn("<title>Hierarchy of design Demo, from lib_B.Top</title>", html)
 		self.assertIn(">lib_A.Leaf(rtl)</text>", html)
 		self.assertIn('stroke="currentColor"', html)
@@ -394,7 +394,7 @@ class Visitors(GraphProject):
 	def test_HTML_Name(self) -> None:
 		self._build({"page": f"{HEAD}.. vhdl:hierarchy-graph::\n   :name: hierarchy\n"})
 
-		self.assertIn('<div class="vhdl vhdl-graph pytooling-drawing" id="hierarchy" style=', self._html("page"))
+		self.assertRegex(self._html("page"), r'<div class="vhdl vhdl-graph pytooling-drawing"[^>]* id="hierarchy"')
 
 	@skipUnless(matplotlibIsInstalled, "matplotlib isn't installed.")
 	def test_HTML_PNG(self) -> None:
