@@ -116,7 +116,8 @@ from VHDLDomain.Directive        import CurrentDesignDirective, CurrentLibraryDi
 from VHDLDomain.Documentation    import DocumentationSyntax
 from VHDLDomain.Frontend         import DesignConfiguration, VHDLDomainException
 from VHDLDomain.Graph.Directive  import CompileOrderGraphDirective, DependencyGraphDirective, HierarchyGraphDirective
-from VHDLDomain.Index            import EntityIndex, ModeViewIndex, PackageIndex, SubprogramIndex, TypeIndex
+from VHDLDomain.Index            import EntityIndex, ModeViewIndex, PackageIndex, SubprogramIndex, TypeIndex, \
+                                        collectEmptyIndices
 from VHDLDomain.Pages            import DesignPages
 from VHDLDomain.Popup            import PopupNode, PopupReferenceNode, html_depart_PopupNode, html_visit_PopupNode, \
                                         html_visit_PopupReferenceNode, installStylesheet
@@ -794,6 +795,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.connect("builder-inited", readDesigns)
 	sphinx.connect("env-before-read-docs", DesignPages.GenerateAll)
 	sphinx.connect("html-page-context", DesignPages.HideSource)
+	sphinx.connect("html-collect-pages", collectEmptyIndices)
 
 	sphinx.add_node(SymbolNode, html=(html_visit_SymbolNode, None), latex=(latex_visit_SymbolNode, None))
 	sphinx.add_latex_package("tikz")

@@ -6,6 +6,17 @@ News
 See :gh:`VHDLDomain Release Pages <VHDL/VHDLDomain/releases>` for detail release notes on every release.
 
 
+Version 0.5.0 (2026)
+********************
+
+.. topic:: :gh:`v0.5.0 - unreleased <VHDL/VHDLDomain/releases/v0.5.0>`
+
+   .. rubric:: Bug Fixes
+
+   * An index without entries, e.g. ``vhdl-views`` in a design without mode views, has a page. A table of contents
+     naming it linked to a missing page (:ref:`INDEX`).
+
+
 Version 0.4.0 (2026)
 ********************
 
