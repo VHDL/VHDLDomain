@@ -38,6 +38,7 @@ Each statement of the architecture becomes a block, each signal a net:
 * A process, a concurrent signal assignment and a concurrent procedure call have a pin on the left edge per signal they
   read, and on the right edge per signal they drive, also if they read it, too (see
   :mod:`VHDLDomain.BlockDiagram.Signals`). No logic is inferred from the statements.
+* With a depth, the block of an instance contains the blocks and nets of its architecture.
 * An expression with signals as actual of an input port becomes a block, as IEEE Std 1076-2008, 6.5.6.3 defines it as a
   concurrent signal assignment. An expression without signals becomes a net without driver, named by the expression.
 
@@ -47,7 +48,7 @@ reported by an :exc:`UndrawnStatementWarning`, and the nets of the signals it us
 """
 from __future__                      import annotations
 
-from typing                          import Callable, Generator, Iterable, Optional as Nullable
+from typing                          import Callable, Generator, Iterable, Optional as Nullable, TypeAlias
 
 from pyTooling.Common                import getFullyQualifiedName
 from pyTooling.Decorators            import export, readonly
@@ -59,9 +60,10 @@ from pyVHDLModel.Base                import ModelEntity
 from pyVHDLModel.Concurrent          import CaseGenerateStatement, ComponentInstantiation, ConcurrentAssertStatement, \
                                             ConcurrentBlockStatement, ConcurrentProcedureCall, \
                                             ConcurrentSignalAssignment, ConcurrentStatement, \
-                                            ConcurrentStatementsMixin, EntityInstantiation, ForGenerateStatement, \
-                                            GenerateStatement, IfGenerateStatement, Instantiation, ProcessStatement
-from pyVHDLModel.DesignUnit          import Architecture, Entity
+                                            ConcurrentStatementsMixin, ConfigurationInstantiation, \
+                                            EntityInstantiation, ForGenerateStatement, GenerateStatement, \
+                                            IfGenerateStatement, Instantiation, ProcessStatement
+from pyVHDLModel.DesignUnit          import Architecture, Component, Entity
 from pyVHDLModel.Formatting.VHDL     import VHDLWriter
 from pyVHDLModel.Name                import AttributeName, Name, OpenName, ParenthesisName, SimpleName, SlicedName
 from pyVHDLModel.Object              import Signal
@@ -72,6 +74,18 @@ from VHDLDomain.BlockDiagram.Signals import BlockDiagramWarning, SignalCollector
                                             formalName, instantiatedUnit, procedureName
 from VHDLDomain.Symbol               import Pin, PinGroup, PinSide
 from VHDLDomain.Symbol.VHDL          import VHDLConverter
+
+
+_PortPins: TypeAlias = dict[str, list[tuple[Pin, Nullable[str]]]]
+"""
+The pins of an instance by port:
+
+* Key: the port's normalized identifier.
+* Value: a list of 2-tuples consisting of:
+
+  * The pin.
+  * The formal as written, e.g. ``Data(3)``, or ``None``, if the pin is the whole port.
+"""
 
 
 @export
@@ -119,20 +133,32 @@ class BlockDiagramBuilder(metaclass=ExtendedType, slots=True):
 	of a configuration yet: it is reported by an :exc:`UnresolvedUnitWarning`.
 	"""
 
-	_converter: VHDLConverter             #: Converts a port into a pin.
-	_formatter: Callable[[object], str]   #: Writes a model element - a subtype, an expression - as VHDL source text.
-	_processes: bool                      #: ``True``, if processes and concurrent assignments are blocks.
+	_converter: VHDLConverter            #: Converts a port into a pin.
+	_formatter: Callable[[object], str]  #: Writes a model element - a subtype, an expression - as VHDL source text.
+	_depth:     int                      #: Number of levels, in which the instances contain their architecture.
+	_processes: bool                     #: ``True``, if processes and concurrent assignments are blocks.
 
-	def __init__(self, formatter: Nullable[Callable[[object], str]] = None, *, processes: bool = True) -> None:
+	def __init__(
+		self,
+		formatter: Nullable[Callable[[object], str]] = None,
+		*,
+		depth:     int = 0,
+		processes: bool = True
+	) -> None:
 		"""
 		Initializes a builder of block diagrams.
 
 		:param formatter:   Optional, a function writing a model element as VHDL source text. Default: the
 		                    :meth:`~pyVHDLModel.Formatting.VHDL.VHDLWriter.Format` method of a
 		                    :class:`~pyVHDLModel.Formatting.VHDL.VHDLWriter`.
+		:param depth:       Optional, number of levels, in which the block of an instance contains the blocks and nets of
+		                    its architecture. Default: ``0``, an instance is a block with pins only.
 		:param processes:   Optional, ``False`` to leave out processes, concurrent signal assignments and concurrent
 		                    procedure calls, so the diagram shows the instances only. Default: ``True``.
 		:raises TypeError:  If parameter 'formatter' is not callable.
+		:raises ValueError: If parameter 'depth' is None.
+		:raises TypeError:  If parameter 'depth' is not of type :class:`int`.
+		:raises ValueError: If parameter 'depth' is negative.
 		:raises ValueError: If parameter 'processes' is None.
 		:raises TypeError:  If parameter 'processes' is not of type :class:`bool`.
 		"""
@@ -141,6 +167,17 @@ class BlockDiagramBuilder(metaclass=ExtendedType, slots=True):
 		if formatter is not None and not callable(formatter):
 			ex = TypeError("Parameter 'formatter' is not callable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(formatter)}'.")
+			raise ex
+
+		if depth is None:
+			raise ValueError("Parameter 'depth' is None.")
+		elif not isinstance(depth, int):
+			ex = TypeError("Parameter 'depth' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(depth)}'.")
+			raise ex
+		elif depth < 0:
+			ex = ValueError("Parameter 'depth' is negative.")
+			ex.add_note(f"Got value '{depth}'.")
 			raise ex
 
 		if processes is None:
@@ -152,7 +189,18 @@ class BlockDiagramBuilder(metaclass=ExtendedType, slots=True):
 
 		self._formatter = VHDLWriter().Format if formatter is None else formatter  # type: ignore[assignment]
 		self._converter = VHDLConverter(self._formatter)
+		self._depth =     depth
 		self._processes = processes
+
+	@readonly
+	def Depth(self) -> int:
+		"""
+		Read-only property to access the number of levels, in which the instances contain their architecture
+		(:attr:`_depth`).
+
+		:returns: The number of levels.
+		"""
+		return self._depth
 
 	@readonly
 	def Processes(self) -> bool:
@@ -189,37 +237,49 @@ class BlockDiagramBuilder(metaclass=ExtendedType, slots=True):
 			ex.add_note("Analyze the design before.")
 			raise ex
 
+		pins: _PortPins = {}
 		diagram = Block(f"{entity.Identifier}({architecture.Identifier})", BlockKind.Architecture)
 		if len(entity.PortItems) > 0:
 			group = PinGroup(parent=diagram)
 			for port in entity.IterateSinglePortDeclarations():
-				self._converter._Pin(port, group)
+				pins[port.NormalizedIdentifier] = [(self._converter._Pin(port, group), None)]
 
-		self._AddContent(diagram, architecture, entity)
+		self._AddContent(diagram, architecture, entity, pins, self._depth)
 
 		return diagram
 
-	def _AddContent(self, block: Block, architecture: Architecture, entity: Entity) -> None:
+	def _AddContent(
+		self,
+		block:        Block,
+		architecture: Architecture,
+		entity:       Entity,
+		pins:         _PortPins,
+		depth:        int
+	) -> None:
 		"""
 		Add the blocks and nets of an architecture to a block, whose pins are the entity's ports.
 
 		:param block:        The block.
 		:param architecture: The architecture.
 		:param entity:       The entity.
+		:param pins:         The block's pins, by port.
+		:param depth:        Number of levels, in which the instances contain their architecture.
 		"""
 		netlist = _Netlist(block, self._converter)
-		for port, pin in zip(entity.IterateSinglePortDeclarations(), block.Pins):
+		for port in entity.IterateSinglePortDeclarations():
 			# seen from inside, an input port drives its net
 			if (kind := connectionKind(port)) is ConnectionKind.Reader:
 				kind = ConnectionKind.Driver
 			elif kind is ConnectionKind.Driver:
 				kind = ConnectionKind.Reader
 
-			netlist.Connect(pin, SignalUse(port.Declaration, port.NormalizedIdentifier), kind)  # type: ignore[arg-type]
+			signal = SignalUse(port.Declaration, port.NormalizedIdentifier)  # type: ignore[arg-type]
+			for pin, formal in pins.get(port.NormalizedIdentifier, ()):
+				netlist.Connect(pin, signal, kind, formal)
 
 		for statement in architecture.Statements:
 			if isinstance(statement, Instantiation):
-				self._AddInstance(statement, netlist)
+				self._AddInstance(statement, netlist, depth)
 			elif isinstance(statement, ConcurrentAssertStatement):
 				continue
 			elif isinstance(statement, (ProcessStatement, ConcurrentSignalAssignment, ConcurrentProcedureCall)):
@@ -283,12 +343,13 @@ class BlockDiagramBuilder(metaclass=ExtendedType, slots=True):
 
 		return group
 
-	def _AddInstance(self, instantiation: Instantiation, netlist: _Netlist) -> None:
+	def _AddInstance(self, instantiation: Instantiation, netlist: _Netlist, depth: int) -> None:
 		"""
-		Add the block of an instance.
+		Add the block of an instance, which contains the blocks and nets of its architecture, if the depth isn't ``0``.
 
 		:param instantiation: The instantiation statement.
 		:param netlist:       The nets of the architecture.
+		:param depth:         Number of levels, in which the instances contain their architecture.
 		"""
 		symbol: Symbol
 		if isinstance(instantiation, ComponentInstantiation):
@@ -323,19 +384,55 @@ class BlockDiagramBuilder(metaclass=ExtendedType, slots=True):
 			name = names[position] if (formal := formalName(item)) is None else self._PortName(formal, ports)
 			associations[name].append(item)
 
+		pins: _PortPins = {}
 		for name, port in ports.items():
 			portItems = associations[name]
 			portKind =  connectionKind(port)
+			portPins:   list[tuple[Pin, Nullable[str]]] = []
+			pins[name] = portPins
 			if len(portItems) == 0:
-				self._converter._Pin(port, group)
+				portPins.append((self._converter._Pin(port, group), None))
 			elif len(portItems) == 1 and self._IsWholePort(formalName(portItems[0])):
-				self._Associate(self._converter._Pin(port, group), portKind, portItems[0], netlist)
+				portPins.append((pin := self._converter._Pin(port, group), None))
+				self._Associate(pin, portKind, portItems[0], netlist)
 			else:
 				side = PinSide.Left if portKind is ConnectionKind.Reader else PinSide.Right
 				for item in portItems:
-					formal = formalName(item)
-					pin =    self._converter._NamedPin(self._formatter(formal), "", side, isinstance(formal, SlicedName), group)
+					formal =  formalName(item)
+					pinName = self._formatter(formal)
+					pin =     self._converter._NamedPin(pinName, "", side, isinstance(formal, SlicedName), group)
+					portPins.append((pin, pinName))
 					self._Associate(pin, portKind, item, netlist)
+
+		entity = unit.Entity if isinstance(unit, Component) else unit
+		if depth > 0 and entity is not None and (architecture := self._ArchitectureOf(instantiation, entity)) is not None:
+			block._unitName = f"{entity.Identifier}({architecture.Identifier})"
+			self._AddContent(block, architecture, entity, pins, depth - 1)
+
+	@staticmethod
+	def _ArchitectureOf(instantiation: Instantiation, entity: Entity) -> Nullable[Architecture]:
+		"""
+		Return the architecture of an instance.
+
+		It's the architecture the instantiation or the configuration names, otherwise the one analyzed last, as IEEE Std
+		1076-2008, 7.3.3 defines the default binding.
+
+		:param instantiation: The instantiation statement.
+		:param entity:        The entity.
+		:returns:             The architecture, or ``None``, if the entity has none in the design.
+		"""
+		name: Nullable[Name] = None
+		if isinstance(instantiation, EntityInstantiation):
+			if instantiation.Architecture is not None:
+				name = instantiation.Architecture.Name
+		elif isinstance(instantiation, ConfigurationInstantiation):
+			name = instantiation.Configuration.Reference.BlockConfiguration.BlockSpecification.Name
+
+		architectures = entity.Architectures
+		if name is not None:
+			return architectures.get(name.NormalizedIdentifier, None)
+
+		return None if len(architectures) == 0 else list(architectures.values())[-1]
 
 	@staticmethod
 	def _PortName(formal: Name, ports: Iterable[str]) -> str:

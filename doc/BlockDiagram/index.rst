@@ -138,6 +138,12 @@ No logic is inferred: a process isn't recognized as a register or a multiplexer.
 * A port, whose elements are associated one by one, has a pin for each of them, e.g. ``Input(0)`` and ``Input(1)``: they
   are connected to different signals.
 
+.. rubric:: Depth
+
+With ``BlockDiagramBuilder(depth=1)``, the block of an instance contains the blocks and nets of its architecture, with
+``depth=2`` also the instances in it. A pin of the instance is connected to two nets: to one in the containing block,
+and to the net of the port inside. The architecture is the one the instantiation names, or the one analyzed last.
+
 .. rubric:: Without processes
 
 ``BlockDiagramBuilder(processes=False)`` leaves out processes, assignments and procedure calls, so the diagram shows the
@@ -165,6 +171,7 @@ Layout and Drawing
 
 * The diagram is a compound vertex. The entity's ports are its hierarchical ports, and its blocks are the vertices of a
   subgraph.
+* A block containing blocks is a compound vertex, too.
 * Each pin is a named port of its block's vertex. The edges of a net share their lines and branch at junctions.
 * A net without driver or reader ends at a vertex with the signal's name
   (:class:`~VHDLDomain.BlockDiagram.Drawing.Terminal`).

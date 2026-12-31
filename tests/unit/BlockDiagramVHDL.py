@@ -39,21 +39,22 @@ from unittest                       import skipUnless
 from pyTooling.Testing              import Testcase
 from pyTooling.Warning              import UnhandledCriticalWarningError, WarningCollector
 
-from pyVHDLModel                    import Design
+from pyVHDLModel                    import Design, Document
 from pyVHDLModel.Association        import ParameterAssociationItem, PortAssociationItem
 from pyVHDLModel.Base               import Direction, Mode, SimpleRange
 from pyVHDLModel.Concurrent         import ComponentInstantiation, ConcurrentAssertStatement, \
                                            ConcurrentBlockStatement, ConcurrentProcedureCall, \
-                                           ConfigurationInstantiation, ForGenerateStatement, IfGenerateBranch, \
-                                           IfGenerateStatement, ProcessStatement
+                                           ConcurrentStatement, ConfigurationInstantiation, \
+                                           ForGenerateStatement, IfGenerateBranch, IfGenerateStatement, \
+                                           ProcessStatement
 from pyVHDLModel.Configuration      import BlockConfiguration
 from pyVHDLModel.DesignUnit         import Architecture, Configuration, Entity
 from pyVHDLModel.Expression         import CharacterLiteral, IntegerLiteral, InverseExpression
 from pyVHDLModel.Interface          import ParameterSimpleSignalInterfaceItem
 from pyVHDLModel.Name               import OpenName, ParenthesisName, SimpleName, SlicedName
 from pyVHDLModel.Subprogram         import ProcedureDeclaration
-from pyVHDLModel.Symbol             import ComponentInstantiationSymbol, ConfigurationInstantiationSymbol, \
-                                           EntitySymbol, PossibleReference, Symbol
+from pyVHDLModel.Symbol             import ArchitectureSymbol, ComponentInstantiationSymbol, \
+                                           ConfigurationInstantiationSymbol, EntitySymbol, PossibleReference, Symbol
 
 from VHDLDomain.BlockDiagram        import Block, BlockKind, ConnectionKind
 from VHDLDomain.BlockDiagram.VHDL   import BlockDiagramBuilder, UndrawnStatementWarning, UnresolvedUnitWarning, \
@@ -346,6 +347,72 @@ class Builder(Testcase):
 		with self.assertRaises(UnhandledCriticalWarningError):
 			BlockDiagramBuilder().Build(top(ConcurrentBlockStatement("b1", statements=[])))
 
+	def _addArchitecture(self, architecture: Architecture, name: str, *statements: ConcurrentStatement) -> None:
+		"""
+		Add an architecture to entity ``Leaf`` of an analyzed design.
+
+		:param architecture: The architecture instantiating the entity.
+		:param name:         The added architecture's name.
+		:param statements:   The added architecture's statements.
+		"""
+		document = Document(Path(f"leaf.{name}.vhdl"))
+		document._AddDesignUnit(Architecture(name, EntitySymbol(SimpleName("Leaf")), statements=statements))
+		library =  architecture.Parent
+		library.Parent.AddDocument(document, library)
+		library.Parent.Analyze()
+
+	def test_Depth(self) -> None:
+		"""With a depth, an instance contains its architecture, whose nets are connected to the instance's pins."""
+		architecture = top(instance("u1", ("Clock", read("a")), ("Data", read("v")), ("Value", read("w"))))
+		self._addArchitecture(architecture, "rtl", assign("Value", "Data"), assign("Pad", "Clock"))
+
+		block = BlockDiagramBuilder().Build(architecture).Blocks[0]
+		self.assertEqual("Leaf", block.UnitName)
+		self.assertEqual([], block.Blocks)
+		self.assertEqual([], block.Nets)
+
+		diagram = BlockDiagramBuilder(depth=1).Build(architecture)
+		block =   diagram.Blocks[0]
+		self.assertIs(BlockKind.Entity, block.Kind)
+		self.assertEqual("Leaf(rtl)", block.UnitName)
+		self.assertEqual({"a": ["u1.Clock Reader"], "v": ["u1.Data Reader"], "w": ["u1.Value Driver"]}, nets(diagram))
+		self.assertEqual(
+			{
+				"Clock": [".Clock Driver", "<=.Clock Reader"],
+				"Data":  [".Data Driver", "<=.Data Reader"],
+				"Value": [".Value Reader", "<=.Value Driver"],
+				"Pad":   [".Pad Bidirectional", "<=.Pad Driver"],
+			},
+			nets(block)
+		)
+
+	def test_Depth_Elements(self) -> None:
+		"""Each pin of a port, which is associated by elements, is connected to the port's net."""
+		architecture = top(instance("u1", (element("Data", 0), read("a")), (element("Data", 1), read("b"))))
+		self._addArchitecture(architecture, "rtl", assign("Value", "Data"))
+
+		block = BlockDiagramBuilder(depth=1).Build(architecture).Blocks[0]
+		self.assertEqual(
+			[".Data(0) Driver Data(0)", ".Data(1) Driver Data(1)", "<=.Data Reader"], nets(block)["Data"]
+		)
+
+	def test_Depth_Architecture(self) -> None:
+		"""The architecture analyzed last is taken, if the instantiation doesn't name one."""
+		architecture = top(instance("u1"), instance("u2"))
+		self._addArchitecture(architecture, "rtl", assign("Pad", "Clock"))
+		self._addArchitecture(architecture, "sim", assign("Pad", "Clock"))
+		architecture.Statements[1]._architecture = ArchitectureSymbol(SimpleName("rtl"))
+
+		diagram = BlockDiagramBuilder(depth=1).Build(architecture)
+		self.assertEqual(["Leaf(sim)", "Leaf(rtl)"], [block.UnitName for block in diagram.Blocks])
+
+	def test_Depth_NoArchitecture(self) -> None:
+		"""An instance, whose entity has no architecture in the design, is a block with pins only."""
+		block = BlockDiagramBuilder(depth=1).Build(top(instance("u1"))).Blocks[0]
+
+		self.assertEqual("Leaf", block.UnitName)
+		self.assertEqual([], block.Blocks)
+
 	def test_Formatter(self) -> None:
 		"""The formatter writes subtypes and expressions."""
 		diagram = BlockDiagramBuilder(lambda modelElement: "text").Build(top(
@@ -358,6 +425,9 @@ class Builder(Testcase):
 	def test_Initializer_Errors(self) -> None:
 		for arguments, exceptionType, message in (
 			({"formatter": 5},    TypeError,  "Parameter 'formatter' is not callable."),
+			({"depth": None},     ValueError, "Parameter 'depth' is None."),
+			({"depth": 1.0},      TypeError,  "Parameter 'depth' is not of type 'int'."),
+			({"depth": -1},       ValueError, "Parameter 'depth' is negative."),
 			({"processes": None}, ValueError, "Parameter 'processes' is None."),
 			({"processes": 1},    TypeError,  "Parameter 'processes' is not of type 'bool'."),
 		):
@@ -366,6 +436,8 @@ class Builder(Testcase):
 
 			self.assertEqual(message, str(context.exception))
 
+		self.assertEqual(0, BlockDiagramBuilder().Depth)
+		self.assertEqual(2, BlockDiagramBuilder(depth=2).Depth)
 		self.assertTrue(BlockDiagramBuilder().Processes)
 		self.assertFalse(BlockDiagramBuilder(processes=False).Processes)
 
@@ -442,6 +514,23 @@ class StopWatch(Testcase):  # pragma: no cover
 			},
 			nets(diagram)
 		)
+
+	def test_Depth(self) -> None:
+		"""``seg7_Display`` is instantiated by a component, and its encoder is one level deeper."""
+		architecture = self._design.Libraries["lib_stopwatch"].Entities["toplevel"].Architectures["rtl"]
+		for depth, expected in (
+			(0, {"deb": [], "sw": [], "display": []}),
+			(1, {"deb": [], "sw": ["TimeBaseCnt"], "display": ["enc"]}),
+		):
+			with self.subTest(depth=depth), WarningCollector():
+				diagram = BlockDiagramBuilder(depth=depth, processes=False).Build(architecture)
+
+				self.assertEqual(expected, {block.Name: [inner.Name for inner in block.Blocks] for block in diagram.Blocks})
+
+		self.assertEqual(
+			["seg7_Display(rtl)", "seg7_Encoder"], [diagram.Blocks[2].UnitName, diagram.Blocks[2].Blocks[0].UnitName]
+		)
+		self.assertEqual([".Seg7_Segments Reader", "enc.Seg7Code Driver"], nets(diagram.Blocks[2])["Seg7_Segments"])
 
 	def test_StopWatch(self) -> None:
 		"""The state machine's processes; the counters of the digits are in a generate statement."""

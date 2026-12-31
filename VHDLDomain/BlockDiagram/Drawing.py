@@ -359,6 +359,8 @@ class BlockDiagramLayout(metaclass=ExtendedType, slots=True):
 		"""
 		Add the content of a block to the graph, as a subgraph: a vertex per block, and the edges of the nets.
 
+		A block containing blocks is a compound vertex, whose content is added, too.
+
 		:param vertex:     The block's vertex.
 		:param graph:      The graph.
 		:param regions:    The subgraphs by their vertex, to which the subgraph is added.
@@ -371,7 +373,9 @@ class BlockDiagramLayout(metaclass=ExtendedType, slots=True):
 
 		regions[vertex] = region
 		for innerBlock in block.Blocks:
-			vertices[innerBlock] = Vertex(vertexID=innerBlock, value=innerBlock, subgraph=region)
+			vertices[innerBlock] = innerVertex = Vertex(vertexID=innerBlock, value=innerBlock, subgraph=region)
+			if len(innerBlock.Blocks) > 0:
+				self._AddRegion(innerVertex, graph, regions, hiddenPins)
 
 		for net in block.Nets:
 			connections = net.Connections

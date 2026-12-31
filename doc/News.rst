@@ -17,7 +17,7 @@ Version 0.5.0 (2026)
      and a builder filling it from an architecture of pyVHDLModel (:ref:`DATA/BlockDiagram`).
    * New directive ``vhdl:blockdiagram``: the inside of an architecture as block diagram - instances, processes and
      concurrent assignments with their pins, connected by the signals -, as SVG in HTML and TikZ in LaTeX, or as PNG
-     image (:ref:`DIR/blockdiagram`).
+     image (:ref:`DIR/blockdiagram`). Option ``:depth:`` draws the architectures of the instances in their blocks.
    * pyTooling 10.11 is required.
 
    .. rubric:: Bug Fixes

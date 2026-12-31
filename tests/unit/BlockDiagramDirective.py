@@ -33,6 +33,7 @@ Unit tests for the directive ``vhdl:blockdiagram``.
 Most tests build the text output, which lists the blocks with their pins.
 """
 from importlib.util                    import find_spec
+from pathlib                           import Path
 from textwrap                          import dedent
 from typing                            import ClassVar
 from unittest                          import skipUnless
@@ -41,18 +42,20 @@ from unittest.mock                     import patch
 from pyTooling.Graph.Layout            import LayoutDirection
 from pyTooling.Testing                 import Testcase
 
-from pyVHDLModel                       import Design
-from pyVHDLModel.Concurrent            import ConcurrentBlockStatement
-from pyVHDLModel.DesignUnit            import Architecture
+from pyVHDLModel                       import Design, Document
+from pyVHDLModel.Association           import PortAssociationItem
+from pyVHDLModel.Concurrent            import ConcurrentBlockStatement, EntityInstantiation
+from pyVHDLModel.DesignUnit            import Architecture, Entity
 from pyVHDLModel.Expression            import InverseExpression
-from pyVHDLModel.Name                  import SimpleName
-from pyVHDLModel.Symbol                import EntitySymbol
+from pyVHDLModel.Name                  import SelectedName, SimpleName
+from pyVHDLModel.Object                import Signal
+from pyVHDLModel.Symbol                import EntityInstantiationSymbol, EntitySymbol
 
 from VHDLDomain.BlockDiagram.Directive import BlockDiagramDirective
 from VHDLDomain.BlockDiagram.Drawing   import BlockDiagramCanvasBuilder, BlockDiagramLayout
 from VHDLDomain.Options                import parseBoolean
 
-from tests.unit.BlockDiagramSignals    import assign, element, instance, read, top
+from tests.unit.BlockDiagramSignals    import assign, element, instance, read, subtype, top
 from tests.unit.GraphDirective         import HEAD, GraphProject
 
 
@@ -64,15 +67,32 @@ if __name__ == "__main__":  # pragma: no cover
 
 def demo() -> Design:
 	"""
-	Build design ``Demo``: architecture ``Top(rtl)`` with an instance, an assignment and a block statement.
+	Build design ``Demo``: architecture ``Top(rtl)`` with an instance, an assignment and a block statement, and
+	architecture ``Outer(rtl)`` instantiating ``Top`` twice.
 
 	:returns: The design.
 	"""
-	return top(
+	library =  top(
 		instance("u1", ("Clock", read("Clock")), ("Data", read(element("v", 0))), ("Value", read("w"))),
 		assign("LED", InverseExpression(read("a"))),
 		ConcurrentBlockStatement("b1", statements=[assign("a", "Clock")])
-	).Parent.Parent
+	).Parent
+	design =   library.Parent
+	document = Document(Path("outer.vhdl"))
+	document._AddDesignUnit(Entity("Outer"))
+	document._AddDesignUnit(Architecture(
+		"rtl", EntitySymbol(SimpleName("Outer")), declaredItems=[Signal(("x", ), subtype())],
+		statements=[
+			EntityInstantiation(
+				label, EntityInstantiationSymbol(SelectedName("Top", SimpleName("work"))),
+				portAssociationItems=[PortAssociationItem(SimpleName("LED"), read("x"))]
+			) for label in ("t1", "t2")
+		]
+	))
+	design.AddDocument(document, library)
+	design.Analyze()
+
+	return design
 
 
 def twoArchitectures() -> Design:
@@ -161,6 +181,29 @@ class Text(BlockDiagramProject):
 
 		self.assertIn("u1 : Leaf", text)
 		self.assertNotIn("<=", text)
+
+	def test_Depth(self) -> None:
+		"""The blocks in an instance follow it, indented; a warning about an architecture is written once."""
+		text = self._text(".. vhdl:blockdiagram:: lib.Outer\n   :depth: 1\n")
+
+		self.assertEqual([WARNING], self._warningLines())
+		self.assertEqual(
+			"   Outer(rtl)\n"
+			"   t1 : Top(rtl)\n"
+			"     left  Clock\n"
+			"     left  Button\n"
+			"     right LED -> x\n"
+			"     right Pad\n"
+			"     u1 : Leaf\n"
+			"       left  Clock <- Clock\n"
+			"       left  Data <- v(0)\n"
+			"       right Value -> w\n"
+			"       right Pad\n"
+			"     <=\n"
+			"       right LED -> LED\n"
+			"       left  a <- a\n",
+			text.partition("   t2 : ")[0]
+		)
 
 	def test_CurrentLibrary(self) -> None:
 		"""The entity is looked up in the current library; names are case-insensitive, spaces are ignored."""
