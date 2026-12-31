@@ -1,4 +1,4 @@
-pyTooling ~= 10.10
+pyTooling ~= 10.11
 pyTooling.Sphinx ~= 1.4
 pyVHDLModel ~= 0.48.0
 sphinx >= 9.2.0
