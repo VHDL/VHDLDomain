@@ -16,6 +16,12 @@
 	border-top-color: #ab47bc !important;
 }
 
+/* Mode views: indigo. */
+.rst-content dl.vhdl.view > dt {
+	background: #e8eaf6 !important;
+	border-top-color: #5c6bc0 !important;
+}
+
 /* Objects: amber; a deferred constant has a dashed border. */
 .rst-content dl.vhdl.constant > dt,
 .rst-content dl.vhdl.signal > dt,
