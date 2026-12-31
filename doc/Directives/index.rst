@@ -651,6 +651,12 @@ vhdl:blockdiagram
    The name of the architecture can be left out, if the entity has only one. Without library, the entity is looked up in
    the current library. The directive describes no object of the domain: it has no target and no index entry.
 
+   .. rst:directive:option:: depth: number
+
+      The number of levels, in which the block of an instance shows its architecture: ``1`` draws the inside of the
+      architecture's instances, ``2`` the inside of their instances, too. Default: ``0``, an instance is a block with
+      pins only.
+
    .. rst:directive:option:: processes: yes | no
 
       With ``no``, processes, concurrent signal assignments and concurrent procedure calls are left out, so the diagram
@@ -714,6 +720,11 @@ Blocks
 Inputs are on the left side, outputs on the right side. A port of mode ``inout`` or ``buffer`` is on the right side, as
 in the interface symbol. A process has a pin on the right side for each signal it drives, and on the left side for each
 other signal it reads. :ref:`DATA/BlockDiagram/VHDL` describes the rules in detail.
+
+With option ``depth``, the block of an instance is a transparent frame around the blocks of its architecture, named e.g.
+``sw : Stopwatch(rtl)``. It's the architecture the instantiation names. If it names none, it's the one analyzed last, as
+VHDL defines it: the last one in the order of the source files. An instance stays a block with pins, if its architecture
+isn't in the design, or has no statements, which can be drawn.
 
 An expression with signals in a port map, e.g. ``not Busy``, is drawn like a concurrent signal assignment, because VHDL
 defines it as one. No logic is inferred: a process isn't recognized as a register, a multiplexer or a state machine. An

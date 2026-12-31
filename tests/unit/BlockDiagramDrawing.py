@@ -342,6 +342,24 @@ class Layout(DrawingTestcase):
 
 		self.assertEqual({"u1.Pad -Bus- u2.Pad", "u1.Pad -- u3.Pad"}, set(self._edges()))
 
+	def test_Depth(self) -> None:
+		"""A block containing blocks is a compound vertex, whose pins connect the nets outside and inside."""
+		outer = self._add("u1", ("Enable", ), ("Tick", ), BlockKind.Entity)
+		inner = addBlock("cnt", ("Enable", ), ("Tick", ), parent=outer)
+		connect(Net("Clock", parent=self._diagram), (self._diagram, "Clock", Driver), (outer, "Enable", Reader))
+		connect(Net("Enable", parent=outer), (outer, "Enable", Driver), (inner, "Enable", Reader))
+		connect(Net("Tick", parent=outer), (outer, "Tick", Reader), (inner, "Tick", Driver))
+
+		placement = self._placements()["u1"]
+		self.assertTrue(placement.IsCompound)
+		self.assertEqual(["Enable", "Tick"], [port.Label for port in placement.Ports.values()])
+		self.assertTrue(all(port.IsHierarchical for port in placement.Ports.values()))
+
+		innerPlacement = placement.Regions[0].Layout.Placements[0]
+		self.assertIs(inner, innerPlacement.Vertex.Value)
+		self.assertLess(placement.BoundingBox.MinX, innerPlacement.BoundingBox.MinX)
+		self.assertGreater(placement.BoundingBox.MaxX, innerPlacement.BoundingBox.MaxX)
+
 	def test_Feedback(self) -> None:
 		"""Lines leading back to the same block have a distance of at least 3 points."""
 		forward = [f"f{index}" for index in range(7)]
@@ -436,6 +454,20 @@ class Drawing(DrawingTestcase):
 		"""The ports of the diagram are marked by squares."""
 		for port in self._shape(self._draw(), self._diagram).Ports.values():
 			self.assertIsInstance(port.Marker, RectangleMarker)
+
+	def test_Depth(self) -> None:
+		"""A block containing blocks is transparent, its pins are marked by squares; the legend names the inner blocks."""
+		outer =  self._add("u1", ("Clock", ), (), BlockKind.Entity)
+		inner =  addBlock("reg", ("Clock", ), (), parent=outer)
+		layout = BlockDiagramLayout().Compute(self._diagram)
+		canvas = BlockDiagramCanvasBuilder().Build(layout)
+
+		self.assertIsNone(self._shape(canvas, outer).Fill)
+		self.assertIsNotNone(self._shape(canvas, inner).Fill)
+		self.assertIsInstance(next(iter(self._shape(canvas, outer).Ports.values())).Marker, RectangleMarker)
+
+		legend = BlockDiagramCanvasBuilder().BuildWithLegend(layout, LegendPosition.Bottom).Children[1]
+		self.assertEqual(["Process"], [shape.Content for shape in legend.Children if hasattr(shape, "Content")])
 
 	def test_Bus(self) -> None:
 		"""A line between two buses is thick, one to an element is thin."""

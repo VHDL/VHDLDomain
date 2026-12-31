@@ -83,6 +83,22 @@ Processes, assignments and an instance, as figure with a caption:
          :start-at: begin
          :end-at: end architecture;
 
+With ``:depth: 1``, the block of the instance ``enc`` shows the inside of ``seg7_Encoder``:
+
+.. tab-set::
+
+   .. tab-item:: Rendering
+
+      .. vhdl:blockdiagram:: lib_StopWatch.seg7_Display
+         :depth: 1
+
+   .. tab-item:: reStructuredText
+
+      .. code-block:: rst
+
+         .. vhdl:blockdiagram:: lib_StopWatch.seg7_Display
+            :depth: 1
+
 ``Counter`` has two architectures, so the directive names one. The picture is a PNG image:
 
 .. tab-set::

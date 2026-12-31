@@ -40,6 +40,7 @@ from __future__                       import annotations
 from typing                           import ClassVar, Optional as Nullable
 
 from docutils.nodes                   import Node
+from docutils.parsers.rst             import directives
 from sphinx.util.logging              import getLogger
 
 from pyTooling.Decorators             import export
@@ -73,6 +74,7 @@ class BlockDiagramDirective(DrawingDirective):
 	The argument names an architecture as ``[library.]entity(architecture)``; the architecture's name can be left out, if
 	the entity has only one. Option ``:processes: no`` leaves out processes, concurrent signal assignments and concurrent
 	procedure calls. Option ``:symbols: no`` draws instances as plain boxes, without the marks of an interface symbol.
+	Option ``:depth:`` draws the architectures of the instances in their blocks, up to that number of levels.
 
 	What the diagram lacks, e.g. a generate statement, is warned about (warning type ``vhdl.blockdiagram``).
 	"""
@@ -90,9 +92,11 @@ class BlockDiagramDirective(DrawingDirective):
 	final_argument_whitespace = True  #: A space may be between the entity's and the architecture's name.
 	option_spec =               {
 		**DrawingDirective.option_spec,
+		"depth":     directives.nonnegative_int,
 		"processes": parseBoolean,
 		"symbols":   parseBoolean,
-	}  #: The options of every picture; whether processes are drawn; whether instances are drawn like interface symbols.
+	}  #: The options of every picture; the levels of instances showing their content; whether processes are drawn;
+	#: whether instances are drawn like interface symbols.
 
 	def run(self) -> list[Node]:
 		"""
@@ -108,9 +112,12 @@ class BlockDiagramDirective(DrawingDirective):
 			self.env.note_dependency(str(document.Path))
 
 		with WarningCollector() as warnings:
-			diagram = BlockDiagramBuilder(self._Format, processes=self.options.get("processes", True)).Build(architecture)
+			diagram = BlockDiagramBuilder(
+				self._Format, depth=self.options.get("depth", 0), processes=self.options.get("processes", True)
+			).Build(architecture)
 
-		for warning in warnings:
+		# an architecture instantiated several times is warned about once
+		for warning in dict.fromkeys(str(warning) for warning in warnings):
 			_logger.warning(
 				f"{self.directiveName}: {warning}",
 				location=self.get_location(), type=self._WARNING_TYPE, subtype="blockdiagram"
@@ -180,26 +187,39 @@ class BlockDiagramDirective(DrawingDirective):
 
 		A pin's line starts with its side. An arrow after the pin's name shows, if the pin reads (``<-``) or drives
 		(``->``) the signal, or both (``<->``). A pin without arrow isn't connected; for a port of the diagram, no statement
-		uses it.
+		uses it. The blocks in an instance's block follow it, indented.
 
 		:param diagram: The diagram.
 		:returns:       The text.
 		"""
 		connections: dict[Pin, Connection] = {}
-		for net in diagram.Nets:
-			for connection in net.Connections:
-				connections[connection.Pin] = connection
-
 		lines = []
-		for block in (diagram, *diagram.Blocks):
-			lines.append(block.Name if block.UnitName is None else f"{block.Name} : {block.UnitName}")
+
+		def write(block: Block, indentation: str) -> None:
+			"""
+			Nested function for recursion.
+
+			:param block:       The block, whose pins' connections are known.
+			:param indentation: The indentation of the block's name.
+			"""
+			lines.append(f"{indentation}{block.Name if block.UnitName is None else f'{block.Name} : {block.UnitName}'}")
 			for pin in block.Pins:
-				line = f"  {'left' if pin.Side is PinSide.Left else 'right':<5} {pin.Name}"
-				if block is not diagram and pin in connections:
+				line = f"{indentation}  {'left' if pin.Side is PinSide.Left else 'right':<5} {pin.Name}"
+				if pin in connections:
 					connection = connections[pin]
 					signalName = connection.Parent.Name if connection.Actual is None else connection.Actual
 					line += f" {cls._ARROWS[connection.Kind]} {signalName}"
 
 				lines.append(line)
+
+			for net in block.Nets:
+				for connection in net.Connections:
+					if connection.Pin.Parent.Parent is not block:
+						connections[connection.Pin] = connection
+
+			for innerBlock in block.Blocks:
+				write(innerBlock, indentation if block is diagram else f"{indentation}  ")
+
+		write(diagram, "")
 
 		return "\n".join(lines)
