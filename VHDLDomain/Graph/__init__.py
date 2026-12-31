@@ -48,7 +48,8 @@ architecture, so they are drawn as one box with two parts.
 """
 from __future__                     import annotations
 
-from typing                         import Callable, ClassVar, Iterable, Optional as Nullable
+from enum                           import Enum
+from typing                         import Callable, ClassVar, Generator, Iterable, Mapping, Optional as Nullable
 
 from pyTooling.Cartesian2D          import Offset2D, Point2D, Size2D
 from pyTooling.Cartesian2D.Drawing  import CurrentColor, Fill, Font, Rectangle, RGBAColor, Stroke, Text, \
@@ -59,7 +60,7 @@ from pyTooling.Decorators           import export, readonly
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import GraphLayout, LayoutDirection, VertexPlacement
 from pyTooling.Graph.Layout.Drawing import CanvasBuilder
-from pyTooling.MetaClasses          import ExtendedType
+from pyTooling.MetaClasses          import ExtendedType, abstractmethod
 from pyTooling.Sphinx.Drawing       import LegendPosition
 
 from pyVHDLModel                    import DependencyGraphEdgeKind, DependencyGraphVertexKind
@@ -338,103 +339,54 @@ def joinArchitectures(vertices: Iterable[Vertex]) -> Graph:
 
 
 @export
-class DesignGraphBuilder(CanvasBuilder):
+class LegendCanvasBuilder(CanvasBuilder):
 	"""
-	Builds the canvas of a design's graph: each box filled in the color of its vertex' kind.
+	Base-class of the canvas builders filling each box in the color of its kind, with a legend of the colors.
+
+	A derived class lists the kinds and their colors in :attr:`_FILLS` and :attr:`_KIND_NAMES`, and returns the kinds of a
+	box from :meth:`_Kinds`.
 
 	Lines and box outlines are drawn in :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor`, so an SVG picture takes
 	the text color of the page it is embedded in, also of a dark page. A label in a filled box is black, as the fills are
 	light colors; a box of a kind without color is transparent, its label in the current color.
-
-	A vertex of an entity and its architecture (:class:`EntityWithArchitecture`) is drawn as two boxes of the same width,
-	which touch each other.
 	"""
 
-	_FILLS: ClassVar[dict[DependencyGraphVertexKind, Fill]] = {
-		DependencyGraphVertexKind.Document:      Fill(RGBAColor(255, 255, 210)),
-		DependencyGraphVertexKind.Library:       Fill(RGBAColor(230, 230, 230)),
-		DependencyGraphVertexKind.Context:       Fill(RGBAColor(250, 220, 250)),
-		DependencyGraphVertexKind.Package:       Fill(RGBAColor(210, 230, 255)),
-		DependencyGraphVertexKind.PackageBody:   Fill(RGBAColor(230, 240, 255)),
-		DependencyGraphVertexKind.Entity:        Fill(RGBAColor(220, 255, 220)),
-		DependencyGraphVertexKind.Architecture:  Fill(RGBAColor(255, 240, 210)),
-		DependencyGraphVertexKind.Component:     Fill(RGBAColor(220, 245, 245)),
-		DependencyGraphVertexKind.Configuration: Fill(RGBAColor(255, 220, 220)),
-	}  #: The fill of a box, by the kind of its vertex.
+	_FILLS:        ClassVar[Mapping[Enum, Fill]]              #: The fill of a box, by its kind.
+	_KIND_NAMES:   ClassVar[Mapping[Enum, str]]               #: The kinds' names in a legend, in their order.
 	_FILLED_LABEL: ClassVar[Fill] = Fill(RGBAColor(0, 0, 0))  #: The fill of a label in a filled box.
-	_KIND_NAMES: ClassVar[dict[DependencyGraphVertexKind, str]] = {
-		DependencyGraphVertexKind.Document:      "Source file",
-		DependencyGraphVertexKind.Library:       "Library",
-		DependencyGraphVertexKind.Context:       "Context",
-		DependencyGraphVertexKind.Package:       "Package",
-		DependencyGraphVertexKind.PackageBody:   "Package body",
-		DependencyGraphVertexKind.Entity:        "Entity",
-		DependencyGraphVertexKind.Architecture:  "Architecture",
-		DependencyGraphVertexKind.Component:     "Component",
-		DependencyGraphVertexKind.Configuration: "Configuration",
-	}  #: The kinds' names in a legend, in the order they are listed.
 
-	_label: Callable[[Vertex], str]  #: Function returning the label of a design unit's vertex.
-
-	def __init__(self, label: Callable[[Vertex], str] = vertexLabel) -> None:
+	@abstractmethod
+	def _Kinds(self, placement: VertexPlacement) -> tuple[Nullable[Enum], ...]:
 		"""
-		Initializes a canvas builder drawing lines and labels in the current color.
+		Return the kinds, whose colors a vertex' box has.
 
-		:param label: Optional, function returning the label of a design unit's vertex, for the two boxes of an entity and
-		              its architecture. Default: :func:`vertexLabel`.
+		:param placement: The vertex' placement.
+		:returns:         A tuple containing the kinds; ``None`` for a vertex without kind.
 		"""
-		super().__init__(
-			vertexStroke=Stroke(1, CurrentColor()),
-			labelFill=Fill(CurrentColor()),
-			edgeStroke=Stroke(1, CurrentColor())
-		)
 
-		self._label = label
-
-	def Build(self, layout: GraphLayout) -> Canvas2D[float]:
+	@classmethod
+	def _IteratePlacements(cls, layout: GraphLayout) -> Generator[VertexPlacement, None, None]:
 		"""
-		Build a canvas from a graph layout, with two boxes for each entity joined with its architecture.
+		Iterate the placements of a layout, and of the layouts in its compound vertices.
 
-		The entity's box is on the side, where the edges enter: below the architecture's box, if the edges point upwards,
-		otherwise above it.
-
-		:param layout: The layout to draw.
-		:returns:      A new canvas.
+		:param layout: The layout.
+		:returns:      A generator to iterate the placements, a compound vertex before the vertices in it.
 		"""
-		canvas = super().Build(layout)
-		font =   layout.Font
 		for placement in layout.Placements:
-			if not isinstance(unit := placement.Vertex.Value, EntityWithArchitecture):
-				continue
-
-			isUpwards = layout.Direction is LayoutDirection.BottomToTop
-			box =       placement.BoundingBox
-			left =      box.MinX - layout.BoundingBox.MinX + self._margin
-			top =       box.MinY - layout.BoundingBox.MinY + self._margin
-			right =     left + box.MaxX - box.MinX
-			height =    (box.MaxY - box.MinY) / 2
-			for vertex in (unit.Architecture, unit.Entity) if isUpwards else (unit.Entity, unit.Architecture):
-				bottom = top + height
-				canvas.AddChild(Rectangle(
-					Point2D(left, top), Point2D(right, top), Point2D(right, bottom), Point2D(left, bottom),
-					stroke=self._vertexStroke, fill=self._FILLS[vertex["kind"]], value=vertex
-				))
-				canvas.AddChild(Text(
-					Point2D((left + right) / 2, (top + bottom) / 2), self._label(vertex),
-					font=font, alignment=TextAlignment.Center, anchor=VerticalAnchor.Middle, fill=self._FILLED_LABEL
-				))
-				top = bottom
-
-		return canvas
+			yield placement
+			for region in placement.Regions:
+				yield from cls._IteratePlacements(region.Layout)
 
 	def _VertexFill(self, placement: VertexPlacement) -> Nullable[Fill]:
 		"""
 		Return the fill of a vertex' box: the color of its kind.
 
 		:param placement: The vertex' placement.
-		:returns:         The fill of the vertex' kind, or ``None`` for a vertex without a kind of :attr:`_FILLS`.
+		:returns:         The fill of the vertex' kind, or ``None`` for a vertex without a kind of :attr:`_FILLS`, or with
+		                  several kinds.
 		"""
-		return self._FILLS.get(placement.Vertex.get("kind", None), None)
+		kinds = self._Kinds(placement)
+		return self._FILLS.get(kinds[0], None) if len(kinds) == 1 else None
 
 	def _LabelFill(self, placement: VertexPlacement) -> Fill:
 		"""
@@ -443,10 +395,7 @@ class DesignGraphBuilder(CanvasBuilder):
 		:param placement: The vertex' placement.
 		:returns:         The fill of the label.
 		"""
-		if placement.Vertex.get("kind", None) in self._FILLS:
-			return self._FILLED_LABEL
-
-		return self._labelFill
+		return self._labelFill if self._VertexFill(placement) is None else self._FILLED_LABEL
 
 	def BuildWithLegend(self, layout: GraphLayout, position: LegendPosition) -> Canvas2D[float]:
 		"""
@@ -470,13 +419,7 @@ class DesignGraphBuilder(CanvasBuilder):
 			raise ex
 
 		canvas = self.Build(layout)
-		drawn =  set()
-		for placement in layout.Placements:
-			vertex = placement.Vertex
-			if isinstance(vertex.Value, EntityWithArchitecture):
-				drawn.update((DependencyGraphVertexKind.Entity, DependencyGraphVertexKind.Architecture))
-			else:
-				drawn.add(vertex.get("kind", None))
+		drawn =  {kind for placement in self._IteratePlacements(layout) for kind in self._Kinds(placement)}
 
 		kinds =  [kind for kind in self._KIND_NAMES if kind in drawn]
 		if position is LegendPosition.Hidden or len(kinds) == 0:
@@ -531,7 +474,7 @@ class DesignGraphBuilder(CanvasBuilder):
 
 	def _DrawLegend(
 		self,
-		kinds: Iterable[DependencyGraphVertexKind],
+		kinds: Iterable[Enum],
 		font:  Font,
 		width: Nullable[float]
 	) -> tuple[list[Rectangle[float] | Text[float]], float, float]:
@@ -603,3 +546,102 @@ class DesignGraphBuilder(CanvasBuilder):
 			minX + xOffset < right and maxX + xOffset > left and minY + yOffset < bottom and maxY + yOffset > top
 			for minX, minY, maxX, maxY in areas
 		)
+
+
+@export
+class DesignGraphBuilder(LegendCanvasBuilder):
+	"""
+	Builds the canvas of a design's graph: each box filled in the color of its vertex' kind.
+
+	A vertex of an entity and its architecture (:class:`EntityWithArchitecture`) is drawn as two boxes of the same width,
+	which touch each other.
+	"""
+
+	_FILLS: ClassVar[Mapping[Enum, Fill]] = {
+		DependencyGraphVertexKind.Document:      Fill(RGBAColor(255, 255, 210)),
+		DependencyGraphVertexKind.Library:       Fill(RGBAColor(230, 230, 230)),
+		DependencyGraphVertexKind.Context:       Fill(RGBAColor(250, 220, 250)),
+		DependencyGraphVertexKind.Package:       Fill(RGBAColor(210, 230, 255)),
+		DependencyGraphVertexKind.PackageBody:   Fill(RGBAColor(230, 240, 255)),
+		DependencyGraphVertexKind.Entity:        Fill(RGBAColor(220, 255, 220)),
+		DependencyGraphVertexKind.Architecture:  Fill(RGBAColor(255, 240, 210)),
+		DependencyGraphVertexKind.Component:     Fill(RGBAColor(220, 245, 245)),
+		DependencyGraphVertexKind.Configuration: Fill(RGBAColor(255, 220, 220)),
+	}  #: The fill of a box, by the kind of its vertex.
+	_KIND_NAMES: ClassVar[Mapping[Enum, str]] = {
+		DependencyGraphVertexKind.Document:      "Source file",
+		DependencyGraphVertexKind.Library:       "Library",
+		DependencyGraphVertexKind.Context:       "Context",
+		DependencyGraphVertexKind.Package:       "Package",
+		DependencyGraphVertexKind.PackageBody:   "Package body",
+		DependencyGraphVertexKind.Entity:        "Entity",
+		DependencyGraphVertexKind.Architecture:  "Architecture",
+		DependencyGraphVertexKind.Component:     "Component",
+		DependencyGraphVertexKind.Configuration: "Configuration",
+	}  #: The kinds' names in a legend, in the order they are listed.
+
+	_label: Callable[[Vertex], str]  #: Function returning the label of a design unit's vertex.
+
+	def __init__(self, label: Callable[[Vertex], str] = vertexLabel) -> None:
+		"""
+		Initializes a canvas builder drawing lines and labels in the current color.
+
+		:param label: Optional, function returning the label of a design unit's vertex, for the two boxes of an entity and
+		              its architecture. Default: :func:`vertexLabel`.
+		"""
+		super().__init__(
+			vertexStroke=Stroke(1, CurrentColor()),
+			labelFill=Fill(CurrentColor()),
+			edgeStroke=Stroke(1, CurrentColor())
+		)
+
+		self._label = label
+
+	def Build(self, layout: GraphLayout) -> Canvas2D[float]:
+		"""
+		Build a canvas from a graph layout, with two boxes for each entity joined with its architecture.
+
+		The entity's box is on the side, where the edges enter: below the architecture's box, if the edges point upwards,
+		otherwise above it.
+
+		:param layout: The layout to draw.
+		:returns:      A new canvas.
+		"""
+		canvas = super().Build(layout)
+		font =   layout.Font
+		for placement in layout.Placements:
+			if not isinstance(unit := placement.Vertex.Value, EntityWithArchitecture):
+				continue
+
+			isUpwards = layout.Direction is LayoutDirection.BottomToTop
+			box =       placement.BoundingBox
+			left =      box.MinX - layout.BoundingBox.MinX + self._margin
+			top =       box.MinY - layout.BoundingBox.MinY + self._margin
+			right =     left + box.MaxX - box.MinX
+			height =    (box.MaxY - box.MinY) / 2
+			for vertex in (unit.Architecture, unit.Entity) if isUpwards else (unit.Entity, unit.Architecture):
+				bottom = top + height
+				canvas.AddChild(Rectangle(
+					Point2D(left, top), Point2D(right, top), Point2D(right, bottom), Point2D(left, bottom),
+					stroke=self._vertexStroke, fill=self._FILLS[vertex["kind"]], value=vertex
+				))
+				canvas.AddChild(Text(
+					Point2D((left + right) / 2, (top + bottom) / 2), self._label(vertex),
+					font=font, alignment=TextAlignment.Center, anchor=VerticalAnchor.Middle, fill=self._FILLED_LABEL
+				))
+				top = bottom
+
+		return canvas
+
+	def _Kinds(self, placement: VertexPlacement) -> tuple[Nullable[Enum], ...]:
+		"""
+		Return the kinds, whose colors a vertex' box has.
+
+		:param placement: The vertex' placement.
+		:returns:         A tuple containing the vertex' kind, or the kinds of an entity and its architecture.
+		"""
+		vertex = placement.Vertex
+		if isinstance(vertex.Value, EntityWithArchitecture):
+			return DependencyGraphVertexKind.Entity, DependencyGraphVertexKind.Architecture
+
+		return (vertex.get("kind", None), )
