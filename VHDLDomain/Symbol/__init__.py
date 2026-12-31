@@ -67,8 +67,8 @@ class PinKind(Enum):
 	Reset =  2  #: A reset input.
 
 
-ParentType = TypeVar("ParentType", bound="InterfaceSymbol | ParameterGroup | PinGroup")
-"""The type of an element's parent: the symbol or a group."""
+ParentType = TypeVar("ParentType", bound="InterfaceSymbol | Element")
+"""The type of an element's parent: the symbol or another element, e.g. a group."""
 
 
 @export
