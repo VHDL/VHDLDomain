@@ -51,7 +51,7 @@ The root of the model: the symbol's name, its parameter groups and its pin group
 
 **Condensed definition of class** :class:`~VHDLDomain.Symbol.InterfaceSymbol`:
 
-.. condensed-class:: VHDLDomain.Symbol.InterfaceSymbol
+.. class-diagram:: VHDLDomain.Symbol.InterfaceSymbol
 
 
 .. _DATA/Symbol/Model/Parameter:
@@ -65,11 +65,11 @@ value are text as written, e.g. ``log2(MODULO)``.
 
 **Condensed definition of class** :class:`~VHDLDomain.Symbol.ParameterGroup`:
 
-.. condensed-class:: VHDLDomain.Symbol.ParameterGroup
+.. class-diagram:: VHDLDomain.Symbol.ParameterGroup
 
 **Condensed definition of class** :class:`~VHDLDomain.Symbol.Parameter`:
 
-.. condensed-class:: VHDLDomain.Symbol.Parameter
+.. class-diagram:: VHDLDomain.Symbol.Parameter
 
 
 .. _DATA/Symbol/Model/Pin:
@@ -97,11 +97,11 @@ its properties:
 
 **Condensed definition of class** :class:`~VHDLDomain.Symbol.PinGroup`:
 
-.. condensed-class:: VHDLDomain.Symbol.PinGroup
+.. class-diagram:: VHDLDomain.Symbol.PinGroup
 
 **Condensed definition of class** :class:`~VHDLDomain.Symbol.Pin`:
 
-.. condensed-class:: VHDLDomain.Symbol.Pin
+.. class-diagram:: VHDLDomain.Symbol.Pin
 
 
 .. _DATA/Symbol/Layout:
@@ -121,7 +121,7 @@ pin's name to the port's documentation.
 
 **Condensed definition of class** :class:`~VHDLDomain.Symbol.Layout.SymbolLayout`:
 
-.. condensed-class:: VHDLDomain.Symbol.Layout.SymbolLayout
+.. class-diagram:: VHDLDomain.Symbol.Layout.SymbolLayout
 
 
 .. _DATA/Symbol/Renderers:
@@ -169,7 +169,7 @@ HTML page. Its ``width`` and ``height`` are the layout's size in points; a ``vie
 
 **Condensed definition of class** :class:`~VHDLDomain.Symbol.SVG.SVGRenderer`:
 
-.. condensed-class:: VHDLDomain.Symbol.SVG.SVGRenderer
+.. class-diagram:: VHDLDomain.Symbol.SVG.SVGRenderer
 
 
 .. _DATA/Symbol/Renderers/TikZ:
@@ -192,7 +192,7 @@ libraries of :attr:`~VHDLDomain.Symbol.TikZ.TikZRenderer.TIKZ_LIBRARIES` in its 
 
 **Condensed definition of class** :class:`~VHDLDomain.Symbol.TikZ.TikZRenderer`:
 
-.. condensed-class:: VHDLDomain.Symbol.TikZ.TikZRenderer
+.. class-diagram:: VHDLDomain.Symbol.TikZ.TikZRenderer
 
 
 .. _DATA/Symbol/Renderers/Matplotlib:
@@ -206,7 +206,7 @@ point of the layout is two pixels. matplotlib is imported when a symbol is rende
 
 **Condensed definition of class** :class:`~VHDLDomain.Symbol.Matplotlib.MatplotlibRenderer`:
 
-.. condensed-class:: VHDLDomain.Symbol.Matplotlib.MatplotlibRenderer
+.. class-diagram:: VHDLDomain.Symbol.Matplotlib.MatplotlibRenderer
 
 
 .. _DATA/Symbol/Examples:
