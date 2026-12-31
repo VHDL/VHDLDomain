@@ -49,6 +49,7 @@ from sphinx.util.logging            import getLogger
 
 from pyTooling.Cartesian2D          import Size2D
 from pyTooling.Cartesian2D.Drawing  import Font
+from pyTooling.Cartesian2D.Groups   import Canvas2D
 from pyTooling.Decorators           import export
 from pyTooling.Graph                import Edge, Graph, Vertex
 from pyTooling.Graph.Layout         import GraphLayout, LayoutDirection, Port, PortSide
@@ -67,15 +68,89 @@ _logger = getLogger(__name__)
 
 
 @export
-class GraphDirective(VHDLDirective):
+class DrawingDirective(VHDLDirective):
+	"""
+	Base-class of the directives drawing a laid out graph as picture.
+
+	Option ``:direction:`` sets the layout's direction, ``:format:`` the picture's format, ``:legend:`` draws a legend of
+	the boxes' colors, and ``:caption:`` puts the picture into a figure.
+
+	In LaTeX, a wide picture is put on a landscape page, see
+	:class:`~pyTooling.Sphinx.Drawing.PutDrawingsOnLandscapePages`. Option ``:landscape:`` puts any picture there, and
+	``:no-landscape:`` keeps it on the page.
+	"""
+
+	_DIRECTION: ClassVar[DiagramDirection]  #: The direction of the edges by default.
+
+	has_content = False  #: The directive has no content.
+	option_spec = {
+		"design":       directives.unchanged_required,
+		"direction":    DiagramDirection.Parse,
+		"format":       DrawingFormat.Parse,
+		"alt":          directives.unchanged,
+		"caption":      directives.unchanged,
+		"name":         directives.unchanged,
+		"legend":       LegendPosition.Parse,
+		"landscape":    directives.flag,
+		"no-landscape": directives.flag,
+	}  #: The design, if not the current one; the layout direction; the picture's format, alternative text and caption; a
+	#: name to refer to the picture; the legend's position; whether LaTeX puts the picture on a landscape page.
+
+	def _LayoutDirection(self) -> LayoutDirection:
+		"""
+		Return the direction, in which the edges point: of option ``:direction:``, or the directive's default.
+
+		:returns: The layout's direction.
+		"""
+		return self.options.get("direction", self._DIRECTION).ToLayoutDirection()  # type: ignore[no-any-return]
+
+	def _Picture(self, canvas: Canvas2D[float], alt: str, text: str, cssClass: str) -> list[Node]:
+		"""
+		Create the picture's node, in a figure if it has a caption.
+
+		:param canvas:   The drawing.
+		:param alt:      The alternative text without option ``:alt:``.
+		:param text:     The text replacing the picture in the builders without pictures.
+		:param cssClass: The picture's class in addition to ``vhdl``.
+		:returns:        The picture's node, followed by the messages of the caption.
+		"""
+		node = Drawing.FromCanvas(
+			canvas,
+			self.options.get("format", DrawingFormat.DEFAULT),
+			self.options.get("alt", alt),
+			location=self.get_location(),
+			cacheDirectory=Path(self.env.doctreedir),
+			text=text,
+			classes=["vhdl", cssClass]
+		)
+		if "landscape" in self.options:
+			node["landscape"] = True
+		elif "no-landscape" in self.options:
+			node["landscape"] = False
+
+		self.set_source_info(node)
+
+		picture:  nodes.Element = node
+		messages: list[Node]    = []
+		if (caption := self.options.get("caption", None)) is not None:
+			inlines, messages = self.parse_inline(caption, lineno=self.lineno)
+			picture = nodes.figure("", node)
+			picture += nodes.caption(caption, "", *inlines)
+			self.set_source_info(picture)
+
+		self.add_name(picture)
+
+		return [picture, *messages]
+
+
+@export
+class GraphDirective(DrawingDirective):
 	"""
 	Base-class of the directives drawing a design's graph, or a portion of it.
 
 	The optional argument names the vertex a portion starts at; the portion holds the vertices reached from it by
 	following edges, see :func:`~VHDLDomain.Graph.selectPortion`. Without argument, the whole graph is drawn. Option
 	``:libraries:`` keeps the vertices of the named libraries only. An edge to a vertex, which isn't drawn, is left out.
-	Option ``:add-library-names:`` - default: ``vhdl_add_library_names`` - names a design unit with its library. Option
-	``:legend:`` draws a legend of the kinds' colors.
 
 	In LaTeX, a wide picture is put on a landscape page, see
 	:class:`~pyTooling.Sphinx.Drawing.PutDrawingsOnLandscapePages`. Option ``:landscape:`` puts any picture there, and
@@ -105,23 +180,14 @@ class GraphDirective(VHDLDirective):
 		return names
 
 	option_spec = {
-		"design":               directives.unchanged_required,
+		**DrawingDirective.option_spec,
 		"depth":                directives.nonnegative_int,
 		"follow":               FollowEdges.Parse,
 		"libraries":            _ParseNames,
-		"direction":            DiagramDirection.Parse,
-		"format":               DrawingFormat.Parse,
-		"alt":                  directives.unchanged,
-		"caption":              directives.unchanged,
-		"name":                 directives.unchanged,
 		"add-library-names":    directives.flag,
 		"no-add-library-names": directives.flag,
-		"legend":               LegendPosition.Parse,
-		"landscape":            directives.flag,
-		"no-landscape":         directives.flag,
-	}  #: The design, if not the current one; the portion's depth and followed edges; the drawn libraries; the layout
-	#: direction; the picture's format, alternative text and caption; a name to refer to the picture; whether a label
-	#: contains the library's name; the legend's position; whether LaTeX puts the picture on a landscape page.
+	}  #: The options of every picture; the portion's depth and followed edges; the drawn libraries; whether a label
+	#: contains the library's name.
 
 	def run(self) -> list[Node]:
 		"""
@@ -162,21 +228,16 @@ class GraphDirective(VHDLDirective):
 		for document in design.Documents:
 			self.env.note_dependency(str(document.Path))
 
-		label = partial(vertexLabel, addLibraryName=self._AddLibraryNames())
-		node =  self._Node(self._Layout(graph, portion, label), portion, label, designName)
-		self.set_source_info(node)
+		alt = f"{self._TITLE} of design {designName}"
+		if len(self.arguments) == 1:
+			alt += f", from {self.arguments[0].strip()}"
 
-		picture:  nodes.Element = node
-		messages: list[Node]    = []
-		if (caption := self.options.get("caption", None)) is not None:
-			inlines, messages = self.parse_inline(caption, lineno=self.lineno)
-			picture = nodes.figure("", node)
-			picture += nodes.caption(caption, "", *inlines)
-			self.set_source_info(picture)
+		label =  partial(vertexLabel, addLibraryName=self._AddLibraryNames())
+		canvas = DesignGraphBuilder(label).BuildWithLegend(
+			self._Layout(graph, portion, label), self.options.get("legend", LegendPosition.Hidden)
+		)
 
-		self.add_name(picture)
-
-		return [picture, *messages]
+		return self._Picture(canvas, alt, self._Text(portion, label), "vhdl-graph")
 
 	def _Layout(self, graph: Graph, portion: list[Vertex], label: Callable[[Vertex], str]) -> GraphLayout:
 		"""
@@ -188,14 +249,6 @@ class GraphDirective(VHDLDirective):
 		:returns:       The layout.
 		"""
 		return LayeredLayout(direction=self._LayoutDirection(), label=label).Compute(graph, portion)
-
-	def _LayoutDirection(self) -> LayoutDirection:
-		"""
-		Return the direction, in which the edges point: of option ``:direction:``, or the directive's default.
-
-		:returns: The layout's direction.
-		"""
-		return self.options.get("direction", self._DIRECTION).ToLayoutDirection()
 
 	def _AddLibraryNames(self) -> bool:
 		"""
@@ -307,27 +360,15 @@ class GraphDirective(VHDLDirective):
 
 		return [graph.GetVertexByID(identifier) for identifier in identifiers if graph.ContainsVertexByID(identifier)]
 
-	def _Node(
-		self,
-		layout:     GraphLayout,
-		portion:    list[Vertex],
-		label:      Callable[[Vertex], str],
-		designName: Nullable[str]
-	) -> Drawing:
+	@staticmethod
+	def _Text(portion: list[Vertex], label: Callable[[Vertex], str]) -> str:
 		"""
-		Draw the layout, and create the picture's node.
+		List the vertices drawn, and the edges between them.
 
-		:param layout:     The layout.
-		:param portion:    The vertices drawn, which the node's text lists.
-		:param label:      The function returning a vertex' label.
-		:param designName: The design's name, for the alternative text.
-		:returns:          The node, whose text lists the vertices and edges.
+		:param portion: The vertices drawn.
+		:param label:   The function returning a vertex' label.
+		:returns:       A line per vertex, followed by a line per edge to a vertex drawn.
 		"""
-		if (alt := self.options.get("alt", None)) is None:
-			alt = f"{self._TITLE} of design {designName}"
-			if len(self.arguments) == 1:
-				alt += f", from {self.arguments[0].strip()}"
-
 		labels = {vertex: label(vertex) for vertex in portion}
 		lines =  []
 		for vertex, text in labels.items():
@@ -336,21 +377,7 @@ class GraphDirective(VHDLDirective):
 				if (destination := edge.Destination) in labels:
 					lines.append(f"  -> {labels[destination]}")
 
-		node = Drawing.FromCanvas(
-			DesignGraphBuilder(label).BuildWithLegend(layout, self.options.get("legend", LegendPosition.Hidden)),
-			self.options.get("format", DrawingFormat.DEFAULT),
-			alt,
-			location=self.get_location(),
-			cacheDirectory=Path(self.env.doctreedir),
-			text="\n".join(lines),
-			classes=["vhdl", "vhdl-graph"]
-		)
-		if "landscape" in self.options:
-			node["landscape"] = True
-		elif "no-landscape" in self.options:
-			node["landscape"] = False
-
-		return node
+		return "\n".join(lines)
 
 
 @export
