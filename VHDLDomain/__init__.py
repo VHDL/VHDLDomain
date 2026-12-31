@@ -77,7 +77,7 @@ reference, otherwise it is warned about. VHDL identifiers are case-insensitive, 
    :copyright: Copyright 2016-2017 Patrick Lehmann - Dresden, Germany
    :license: Apache License, Version 2.0
 """
-from __future__                  import annotations
+from __future__                        import annotations
 
 __author__ =    "Patrick Lehmann"
 __email__ =     "Paebbels@gmail.com"
@@ -85,44 +85,46 @@ __copyright__ = "2016-2026, Patrick Lehmann"
 __license__ =   "Apache License, Version 2.0"
 __version__ =   "0.5.0"
 
-from pathlib                     import Path
-from typing                      import Any, ClassVar, Iterable, Iterator, Mapping, Optional as Nullable
+from pathlib                           import Path
+from typing                            import Any, ClassVar, Iterable, Iterator, Mapping, Optional as Nullable
 
-from docutils                    import nodes
-from docutils.nodes              import Element, Node
-from sphinx                      import addnodes
-from sphinx.application          import Sphinx
-from sphinx.builders             import Builder
-from sphinx.config               import Config
-from sphinx.domains              import Domain, Index, ObjType
-from sphinx.domains.std          import StandardDomain
-from sphinx.environment          import BuildEnvironment
-from sphinx.errors               import ConfigError
-from sphinx.roles                import XRefRole
-from sphinx.util.logging         import getLogger
-from sphinx.util.nodes           import make_refnode
+from docutils                          import nodes
+from docutils.nodes                    import Element, Node
+from sphinx                            import addnodes
+from sphinx.application                import Sphinx
+from sphinx.builders                   import Builder
+from sphinx.config                     import Config
+from sphinx.domains                    import Domain, Index, ObjType
+from sphinx.domains.std                import StandardDomain
+from sphinx.environment                import BuildEnvironment
+from sphinx.errors                     import ConfigError
+from sphinx.roles                      import XRefRole
+from sphinx.util.logging               import getLogger
+from sphinx.util.nodes                 import make_refnode
 
-from pyTooling.Common            import getFullyQualifiedName
-from pyTooling.Decorators        import export, readonly
-from pyTooling.Exceptions        import MissingDependencyError
+from pyTooling.Common                  import getFullyQualifiedName
+from pyTooling.Decorators              import export, readonly
+from pyTooling.Exceptions              import MissingDependencyError
 
-from pyVHDLModel                 import Design
+from pyVHDLModel                       import Design
 
-from VHDLDomain.DesignUnit       import ArchitectureDescriptions, ArchitectureListing, ConfigurationDirective, \
-                                        ContextDirective, EntityDirective, InterfaceStyle, PackageDirective, \
-                                        SymbolDisplay
-from VHDLDomain.Directive        import CurrentDesignDirective, CurrentLibraryDirective, DesignDirective, \
-                                        LibraryDirective
-from VHDLDomain.Documentation    import DocumentationSyntax
-from VHDLDomain.Frontend         import DesignConfiguration, VHDLDomainException
-from VHDLDomain.Graph.Directive  import CompileOrderGraphDirective, DependencyGraphDirective, HierarchyGraphDirective
-from VHDLDomain.Index            import EntityIndex, ModeViewIndex, PackageIndex, SubprogramIndex, TypeIndex, \
-                                        collectEmptyIndices
-from VHDLDomain.Pages            import DesignPages
-from VHDLDomain.Popup            import PopupNode, PopupReferenceNode, html_depart_PopupNode, html_visit_PopupNode, \
-                                        html_visit_PopupReferenceNode, installStylesheet
-from VHDLDomain.Symbol.Directive import SymbolDirective, SymbolNode, html_visit_SymbolNode, latex_visit_SymbolNode, \
-                                        loadTikZLibraries
+from VHDLDomain.BlockDiagram.Directive import BlockDiagramDirective
+from VHDLDomain.DesignUnit             import ArchitectureDescriptions, ArchitectureListing, ConfigurationDirective, \
+                                              ContextDirective, EntityDirective, InterfaceStyle, PackageDirective, \
+                                              SymbolDisplay
+from VHDLDomain.Directive              import CurrentDesignDirective, CurrentLibraryDirective, DesignDirective, \
+                                              LibraryDirective
+from VHDLDomain.Documentation          import DocumentationSyntax
+from VHDLDomain.Frontend               import DesignConfiguration, VHDLDomainException
+from VHDLDomain.Graph.Directive        import CompileOrderGraphDirective, DependencyGraphDirective, \
+                                              HierarchyGraphDirective
+from VHDLDomain.Index                  import EntityIndex, ModeViewIndex, PackageIndex, SubprogramIndex, TypeIndex, \
+                                              collectEmptyIndices
+from VHDLDomain.Pages                  import DesignPages
+from VHDLDomain.Popup                  import PopupNode, PopupReferenceNode, html_depart_PopupNode, \
+                                              html_visit_PopupNode, html_visit_PopupReferenceNode, installStylesheet
+from VHDLDomain.Symbol.Directive       import SymbolDirective, SymbolNode, html_visit_SymbolNode, \
+                                              latex_visit_SymbolNode, loadTikZLibraries
 
 
 __all__ = ["OBJECT_TYPES", "ROLES"]
@@ -256,6 +258,7 @@ class VHDLDomain(Domain):
 		"dependency-graph":    DependencyGraphDirective,
 		"compile-order-graph": CompileOrderGraphDirective,
 		"hierarchy-graph":     HierarchyGraphDirective,
+		"blockdiagram":        BlockDiagramDirective,
 	}  #: The directives, by name.
 
 	roles: ClassVar[dict[str, XRefRole]] = {  # type: ignore[assignment]

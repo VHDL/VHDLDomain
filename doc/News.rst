@@ -15,6 +15,10 @@ Version 0.5.0 (2026)
 
    * New package ``VHDLDomain.BlockDiagram``: a data model of an architecture's block diagram - blocks, pins and nets -,
      and a builder filling it from an architecture of pyVHDLModel (:ref:`DATA/BlockDiagram`).
+   * New directive ``vhdl:blockdiagram``: the inside of an architecture as block diagram - instances, processes and
+     concurrent assignments with their pins, connected by the signals -, as SVG in HTML and TikZ in LaTeX, or as PNG
+     image (:ref:`DIR/blockdiagram`).
+   * pyTooling 10.11 is required.
 
    .. rubric:: Bug Fixes
 

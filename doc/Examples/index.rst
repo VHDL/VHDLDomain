@@ -14,6 +14,9 @@ StopWatch
 StopWatch Graphs
   The StopWatch's hierarchy, dependencies and compile order, drawn by the graph directives.
 
+StopWatch Block Diagrams
+  The inside of the StopWatch's architectures, drawn by the block diagram directive.
+
 Interfaces
   Packages describing interfaces by the mode views of VHDL-2019, from :gh:`VHDL/Interfaces`.
 
@@ -23,4 +26,5 @@ An example page is built where pyGHDL is installed; without it, the page is left
 
    StopWatch/index
    StopWatch/Graphs
+   StopWatch/BlockDiagrams
    Interfaces/index

@@ -8,7 +8,8 @@ and a net for each signal connecting them. The entity's ports are the pins of th
 
 The package :mod:`VHDLDomain.BlockDiagram` describes a diagram in a data model, which knows nothing about VHDL and
 nothing about the format drawing it. :class:`~VHDLDomain.BlockDiagram.VHDL.BlockDiagramBuilder` fills the model from an
-architecture of a design read by pyVHDLModel.
+architecture of a design read by pyVHDLModel. The directive ``vhdl:blockdiagram`` draws a diagram, see
+:ref:`DIR/blockdiagram`.
 
 .. contents:: Table of Contents
    :local:
@@ -143,3 +144,32 @@ No logic is inferred: a process isn't recognized as a register or a multiplexer.
 instances only. A net then may have no driver or no reader. The properties
 :attr:`~VHDLDomain.BlockDiagram.Net.HasHiddenDriver` and :attr:`~VHDLDomain.BlockDiagram.Net.HasHiddenReader` tell that
 there is one in a statement, which isn't in the diagram.
+
+
+.. _DATA/BlockDiagram/Drawing:
+
+Layout and Drawing
+******************
+
+.. code-block:: python
+
+   from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
+   from VHDLDomain.BlockDiagram.Drawing  import BlockDiagramCanvasBuilder, BlockDiagramLayout
+
+   layout = BlockDiagramLayout().Compute(diagram)
+   canvas = BlockDiagramCanvasBuilder().Build(layout)
+   svg =    SVGRenderer(canvas).Render()
+
+:class:`~VHDLDomain.BlockDiagram.Drawing.BlockDiagramLayout` translates a diagram into a graph for pyTooling's
+:class:`~pyTooling.Graph.Layout.Layered.LayeredLayout`:
+
+* The diagram is a compound vertex. The entity's ports are its hierarchical ports, and its blocks are the vertices of a
+  subgraph.
+* Each pin is a named port of its block's vertex. The edges of a net share their lines and branch at junctions.
+* A net without driver or reader ends at a vertex with the signal's name
+  (:class:`~VHDLDomain.BlockDiagram.Drawing.Terminal`).
+* All lines of a net with several drivers and several readers pass one point
+  (:class:`~VHDLDomain.BlockDiagram.Drawing.Junction`), as does a net, which connects two pins of the same block.
+
+:class:`~VHDLDomain.BlockDiagram.Drawing.BlockDiagramCanvasBuilder` draws the layout. Lines are drawn in the text color
+of the page, so a picture fits a light and a dark theme.

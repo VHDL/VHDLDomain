@@ -8,7 +8,7 @@ design unit - entity, package, context, configuration. ``vhdl:design`` and ``vhd
 library, which the following directives and references of the document are in, until the next one;
 ``vhdl:current-design`` and ``vhdl:current-library`` only set them. ``vhdl:symbol`` draws an entity's or a component's
 interface symbol; ``vhdl:dependency-graph``, ``vhdl:compile-order-graph`` and ``vhdl:hierarchy-graph`` draw a design's
-graphs (see :ref:`DIR/graphs`).
+graphs (see :ref:`DIR/graphs`), and ``vhdl:blockdiagram`` the inside of an architecture (see :ref:`DIR/blockdiagram`).
 
 .. contents:: Table of Contents
    :local:
@@ -636,6 +636,111 @@ Other builders, e.g. text
 
 A PNG image is named by a hash of its content, e.g. :file:`_images/drawing-<hash>.png`, and written only if no file
 of that name exists: an unchanged picture is written once.
+
+
+.. _DIR/blockdiagram:
+
+vhdl:blockdiagram
+*****************
+
+.. rst:directive:: .. vhdl:blockdiagram:: [library.]entity[(architecture)]
+
+   Draw the inside of an architecture as block diagram: a block for each instance, process and concurrent signal
+   assignment, and a line for each signal connecting them. The entity's ports are on the frame of the diagram.
+
+   The name of the architecture can be left out, if the entity has only one. Without library, the entity is looked up in
+   the current library. The directive describes no object of the domain: it has no target and no index entry.
+
+   .. rst:directive:option:: processes: yes | no
+
+      With ``no``, processes, concurrent signal assignments and concurrent procedure calls are left out, so the diagram
+      shows the instances only. Default: ``yes``.
+
+   .. rst:directive:option:: symbols: yes | no
+
+      With ``yes``, an instance is drawn like its interface symbol (see :ref:`DIR/symbol`): a triangle marks a clock, a
+      circle a low-active pin. With ``no``, it is a plain box with the names of its pins. Default: ``yes``.
+
+   .. rst:directive:option:: direction: left-to-right | right-to-left | top-to-bottom | bottom-to-top
+
+      The direction from the input ports to the output ports. Default: ``left-to-right``. From top to bottom, the names
+      of the pins are side by side, so the blocks are wide.
+
+   .. rst:directive:option:: legend: none | top | bottom | top-left | top-right | bottom-left | bottom-right
+
+      Draw a legend of the blocks' colors. Without a value, the option means ``bottom``. Default: ``none``.
+
+   The options ``design``, ``format``, ``alt``, ``caption``, ``name``, ``landscape`` and ``no-landscape`` are those of
+   the graph directives, see :ref:`DIR/graphs/portion`.
+
+   .. code-block:: rst
+
+      .. vhdl:blockdiagram:: lib_StopWatch.toplevel(rtl)
+         :processes: no
+         :caption: The instances of the StopWatch.
+
+The :ref:`StopWatch example <EX/StopWatch/blockdiagrams>` shows pictures.
+
+
+Blocks
+======
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 20 55
+
+   * - Block
+     - Color
+     - Drawing
+   * - Instance of an entity
+     - green
+     - Its label and the entity, e.g. ``sw : Stopwatch``. The pins are the ports.
+   * - Instance of a component
+     - light cyan
+     - The same, with the component.
+   * - Instance of a configuration
+     - red
+     - The same, with the configuration.
+   * - Process
+     - blue
+     - Its label, or ``process``. The pins are the signals it uses.
+   * - Concurrent signal assignment
+     - grey
+     - A small block with its label, or ``<=``. The pins have no names.
+   * - Concurrent procedure call
+     - violet
+     - Its label and the procedure. The pins are the signals it uses.
+
+Inputs are on the left side, outputs on the right side. A port of mode ``inout`` or ``buffer`` is on the right side, as
+in the interface symbol. A process has a pin on the right side for each signal it drives, and on the left side for each
+other signal it reads. :ref:`DATA/BlockDiagram/VHDL` describes the rules in detail.
+
+An expression with signals in a port map, e.g. ``not Busy``, is drawn like a concurrent signal assignment, because VHDL
+defines it as one. No logic is inferred: a process isn't recognized as a register, a multiplexer or a state machine. An
+assertion isn't drawn, because it drives no signal.
+
+
+Signals
+=======
+
+* A line connects the pins of a signal. A dot marks, where it branches. A bus is a thick line.
+* If no pin has the signal's name, the name is written at the line, e.g. ``Deb_Reset``.
+* If a pin is connected to a part of the signal, the part is written at the line, e.g. ``(0)``.
+* If a signal has no driver or no reader in the diagram, the line ends at the signal's name. A constant value in a port
+  map is drawn the same way, e.g. ``'0'``.
+* ``...`` after the name of a pin: the signal is connected, but to something, which isn't in the diagram, e.g. to a
+  process with ``:processes: no``.
+* A pin without a line and without ``...`` isn't connected.
+
+
+Limits
+======
+
+* Generate statements and block statements aren't drawn yet. Each one is warned about (warning type
+  ``vhdl.blockdiagram``).
+* An instance, whose entity or component isn't in the design, is warned about, too: its pins are those of the port map,
+  all on the left side.
+* A signal, which a function or procedure uses without having it as parameter, isn't found.
 
 
 .. _DIR/css:

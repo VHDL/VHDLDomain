@@ -43,6 +43,8 @@ as such a directive has that directive's options as value:
       :package:
 
 docutils passes the value of such an option as text, :func:`parseOptions` converts it.
+
+:func:`parseBoolean` converts the value of an option, which is switched by ``yes`` and ``no``.
 """
 from __future__           import annotations
 
@@ -55,6 +57,24 @@ from pyTooling.Decorators import export
 
 _OPTION = re_compile(r":(?P<name>[^\s:]+):(?:\s+(?P<value>.*))?")
 """A line starting an option, e.g. ``:style: list``."""
+
+
+@export
+def parseBoolean(argument: Nullable[str]) -> bool:
+	"""
+	Convert the value of an option written as ``yes`` or ``no``.
+
+	:param argument:    The option's value.
+	:returns:           ``True`` for ``yes`` or ``true``, ``False`` for ``no`` or ``false``.
+	:raises ValueError: If the value is something else, or missing.
+	"""
+	value = "" if argument is None else argument.strip().lower()
+	if value in ("yes", "true"):
+		return True
+	elif value in ("no", "false"):
+		return False
+
+	raise ValueError(f"'{value}' is not a boolean value (yes/true, no/false).")
 
 
 @export
