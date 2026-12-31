@@ -19,6 +19,8 @@ Version 0.5.0 (2026)
    .. rubric:: Documentation
 
    * New example :ref:`Interfaces <EX/Interfaces>`: three packages of :gh:`VHDL/Interfaces` with mode views (VHDL-2019).
+   * The documentation is built with pyTooling.Sphinx 1.6: the classes of the :ref:`symbol model <DATA/Symbol>` are
+     shown as diagrams.
 
 
 Version 0.4.0 (2026)
