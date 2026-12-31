@@ -11,6 +11,11 @@ Version 0.5.0 (2026)
 
 .. topic:: :gh:`v0.5.0 - unreleased <VHDL/VHDLDomain/releases/v0.5.0>`
 
+   .. rubric:: Changes
+
+   * New package ``VHDLDomain.BlockDiagram``: a data model of an architecture's block diagram - blocks, pins and nets -,
+     and a builder filling it from an architecture of pyVHDLModel (:ref:`DATA/BlockDiagram`).
+
    .. rubric:: Bug Fixes
 
    * An index without entries, e.g. ``vhdl-views`` in a design without mode views, has a page. A table of contents

@@ -166,12 +166,13 @@ class VHDLConverter(metaclass=ExtendedType, slots=True):
 
 		Parameter(generic.Identifier, typeLabel, defaultValue, parent=group)
 
-	def _Pin(self, port: SinglePortDeclarationMixin, group: PinGroup) -> None:
+	def _Pin(self, port: SinglePortDeclarationMixin, group: PinGroup) -> Pin:
 		"""
 		Convert a port into a pin of a group.
 
 		:param port:  A port's single declaration.
 		:param group: The pin group.
+		:returns:     The pin.
 		"""
 		if isinstance(port, SinglePortSimpleSignalDeclaration):
 			typeLabel = self._formatter(port.Subtype)
@@ -183,15 +184,29 @@ class VHDLConverter(metaclass=ExtendedType, slots=True):
 			side =      PinSide.Right
 			isBus =     True
 
-		name = port.NormalizedIdentifier
-		if name in ("clk", "clock"):
+		return self._NamedPin(port.Identifier, typeLabel, side, isBus, group)
+
+	@staticmethod
+	def _NamedPin(name: str, typeLabel: str, side: PinSide, isBus: bool, group: PinGroup) -> Pin:
+		"""
+		Create a pin of a group, whose kind and inversion follow from its name.
+
+		:param name:      Name of the pin.
+		:param typeLabel: Type as written.
+		:param side:      The edge of the box the pin is drawn on.
+		:param isBus:     ``True``, if the pin carries several bits.
+		:param group:     The pin group.
+		:returns:         The pin.
+		"""
+		normalizedName = name.lower()
+		if normalizedName in ("clk", "clock"):
 			kind = PinKind.Clock
-		elif name in ("rst", "reset", "reset_n"):
+		elif normalizedName in ("rst", "reset", "reset_n"):
 			kind = PinKind.Reset
 		else:
 			kind = PinKind.Signal
 
-		Pin(port.Identifier, typeLabel, side, kind, isBus, name.endswith("_n"), parent=group)
+		return Pin(name, typeLabel, side, kind, isBus, normalizedName.endswith("_n"), parent=group)
 
 	@classmethod
 	def _IsBus(cls, subtype: Symbol) -> bool:
