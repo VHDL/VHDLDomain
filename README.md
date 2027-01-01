@@ -40,8 +40,8 @@ This sphinx extension adds a new language domain to Sphinx. It allows the docume
 
 This Python package (source code) is licensed under [Apache License 2.0](LICENSE.md).  
 The accompanying documentation is licensed under [Creative Commons - Attribution 4.0 (CC-BY 4.0)](doc/Doc-License.rst).  
-Content of other projects - the StopWatch example design from PLC2/Solution-StopWatch (MIT) - is listed with its
-license in [NOTICE.md](NOTICE.md).
+Content of other projects - the example designs from PLC2/Solution-StopWatch (MIT) and VHDL/Interfaces (Apache-2.0) - is
+listed with its license in [NOTICE.md](NOTICE.md).
 
 
 -------------------------

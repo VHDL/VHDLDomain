@@ -666,10 +666,10 @@ type adds a class ``vhdl-<variant>``, so a theme can shade each kind of object:
      - A generic subprogram, a method of a protected type, an impure function.
 
 The other object types - ``entity``, ``architecture``, ``package``, ``context``, ``configuration``, ``subtype``,
-``signal``, ``variable``, ``component`` - have no variants. The fields *Generics*, *Ports*, *Parameters*, *Elements* and
-*Units* are a field list with the classes ``vhdl-interface`` and ``vhdl-<style>`` of the style of the interface lists,
-e.g. ``vhdl-list`` (see :rst:dir:`vhdl:entity:style`); a library's table of design units has the classes ``vhdl``
-and ``vhdl-library-units``. The classes of a reference's popup: see :ref:`ROLE/popups`.
+``view``, ``signal``, ``variable``, ``component`` - have no variants. The fields *Generics*, *Ports*, *Parameters*,
+*Elements* and *Units* are a field list with the classes ``vhdl-interface`` and ``vhdl-<style>`` of the style of the
+interface lists, e.g. ``vhdl-list`` (see :rst:dir:`vhdl:entity:style`); a library's table of design units has the
+classes ``vhdl`` and ``vhdl-library-units``. The classes of a reference's popup: see :ref:`ROLE/popups`.
 
 This documentation adds the style sheet :file:`_static/css/vhdl.css` (``html_css_files`` in :file:`conf.py`) for the
 theme ``sphinx_rtd_theme``; the examples (see :ref:`EX`) show it:

@@ -192,7 +192,6 @@ extensions = [
 	"sphinxcontrib.mermaid",
 # Other extensions
 	"sphinx_design",
-	"sphinx_copybutton",
 	"sphinx_autodoc_typehints",
 	"autoapi.sphinx",
 # User defined extensions
@@ -351,8 +350,8 @@ pyTooling_ExternalLink_Icons = "all"
 vhdl_architectures = "multiple"
 
 if find_spec("pyGHDL") is None:
-	# Without pyGHDL, the StopWatch example isn't read and its page isn't built.
-	exclude_patterns.append("Examples/StopWatch/**")
+	# Without pyGHDL, the examples aren't read and their pages aren't built.
+	exclude_patterns += ["Examples/StopWatch/**", "Examples/Interfaces/**"]
 	suppress_warnings.append("toc.excluded")
 	vhdl_designs = {}
 else:
@@ -367,6 +366,13 @@ else:
 					"StopWatch.pkg.vhdl", "StopWatch.ctx.vhdl", "seg7_Encoder.vhdl", "seg7_Display.vhdl", "seg7_Display.cfg.vhdl",
 					"StopWatch.vhdl", "toplevel.vhdl"
 				],
+			},
+		},
+		"Interfaces": {
+			"directory": "../examples/Interfaces",
+			"version":   "2019",
+			"libraries": {
+				"Interfaces": ["Common.vhdl", "UART.vhdl", "I2C.vhdl"],
 			},
 		},
 	}
